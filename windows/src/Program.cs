@@ -251,15 +251,15 @@ namespace ChupQuay
             KeyPreview = true;
 
             var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6), WrapContents = true };
-            AddToolButton(bar, Tool.Pen, "✏️ Bút");
-            AddToolButton(bar, Tool.Arrow, "↗️ Mũi tên");
-            AddToolButton(bar, Tool.Rect, "▭ Khung");
-            AddToolButton(bar, Tool.Highlight, "🖍️ Highlight");
-            AddToolButton(bar, Tool.Blur, "🌫️ Blur che");
-            AddToolButton(bar, Tool.Text, "🔤 Ghi chú");
-            AddToolButton(bar, Tool.Step, "① Bước 1-2-3");
-            AddToolButton(bar, Tool.Attention, "▢ Khung chú ý");
-            AddToolButton(bar, Tool.Pan, "✋ Di chuyển");
+            AddToolButton(bar, Tool.Pen, "✏️", "Bút");
+            AddToolButton(bar, Tool.Arrow, "↗️", "Mũi tên");
+            AddToolButton(bar, Tool.Rect, "▭", "Khung");
+            AddToolButton(bar, Tool.Highlight, "🖍️", "Highlight");
+            AddToolButton(bar, Tool.Blur, "🌫️", "Blur che");
+            AddToolButton(bar, Tool.Text, "🔤", "Ghi chú chữ");
+            AddToolButton(bar, Tool.Step, "①", "Bước 1-2-3");
+            AddToolButton(bar, Tool.Attention, "▢", "Khung chú ý bo góc");
+            AddToolButton(bar, Tool.Pan, "✋", "Di chuyển ảnh");
 
             bar.Controls.Add(MakeLabel("Màu:"));
             foreach (var c in new[] { Color.Red, Color.Orange, Color.Gold, Color.LimeGreen, Color.DeepSkyBlue, Color.Blue, Color.Magenta, Color.Black, Color.White })
@@ -275,33 +275,33 @@ namespace ChupQuay
             _blurSize = AddSize(bar, "Blur", 14, 4, 60);
             _fontSize = AddSize(bar, "Cỡ chữ", 24, 10, 96);
 
-            var undoBtn = MakeButton("↩️ Hoàn tác", (s, e) => Undo());
+            var undoBtn = MakeButton("↩️", (s, e) => Undo()); _toolTip.SetToolTip(undoBtn, "Hoàn tác");
             bar.Controls.Add(undoBtn);
             _lensCheck = new CheckBox { Text = "🔍 Kính lúp theo chuột", AutoSize = true, Margin = new Padding(8, 6, 2, 2) };
             _lensCheck.CheckedChanged += (s, e) => _canvas.Invalidate();
             bar.Controls.Add(_lensCheck);
-            bar.Controls.Add(MakeButton("➕ Zoom", (s, e) => _canvas.ZoomBy(1.25f, null)));
-            bar.Controls.Add(MakeButton("➖ Zoom", (s, e) => _canvas.ZoomBy(0.8f, null)));
-            bar.Controls.Add(MakeButton("Vừa màn hình", (s, e) => _canvas.Fit()));
+            var zin = MakeButton("➕", (s, e) => _canvas.ZoomBy(1.25f, null)); _toolTip.SetToolTip(zin, "Phóng to"); bar.Controls.Add(zin);
+            var zout = MakeButton("➖", (s, e) => _canvas.ZoomBy(0.8f, null)); _toolTip.SetToolTip(zout, "Thu nhỏ"); bar.Controls.Add(zout);
+            var fit = MakeButton("⛶", (s, e) => _canvas.Fit()); _toolTip.SetToolTip(fit, "Vừa màn hình"); bar.Controls.Add(fit);
             _zoomLabel = MakeLabel("100%");
             bar.Controls.Add(_zoomLabel);
 
             var bar2 = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(6) };
-            var copyBtn = MakeButton("📋  COPY ẢNH", (s, e) => CopyImage());
+            var copyBtn = MakeButton("📋", (s, e) => CopyImage()); _toolTip.SetToolTip(copyBtn, "Copy ảnh");
             copyBtn.Font = new Font("Segoe UI", 12, FontStyle.Bold);
             copyBtn.BackColor = Color.FromArgb(0, 120, 215); copyBtn.ForeColor = Color.White;
             copyBtn.Padding = new Padding(14, 6, 14, 6);
             bar2.Controls.Add(copyBtn);
-            var saveBtn = MakeButton("💾  Lưu PNG", (s, e) => SavePng());
+            var saveBtn = MakeButton("💾", (s, e) => SavePng()); _toolTip.SetToolTip(saveBtn, "Lưu PNG");
             saveBtn.Font = new Font("Segoe UI", 12, FontStyle.Bold);
             saveBtn.Padding = new Padding(14, 6, 14, 6);
             bar2.Controls.Add(saveBtn);
-            var scanBtn = MakeButton("🔎 Tự mờ thông tin nhạy cảm (OCR)", async (s2, e2) => await ScanSensitive());
+            var scanBtn = MakeButton("🔎", async (s2, e2) => await ScanSensitive(false)); _toolTip.SetToolTip(scanBtn, "Tự mờ thông tin nhạy cảm (OCR)");
             scanBtn.Font = new Font("Segoe UI", 11, FontStyle.Bold);
             scanBtn.BackColor = Color.FromArgb(255, 243, 205);
             scanBtn.Padding = new Padding(10, 6, 10, 6);
             bar2.Controls.Add(scanBtn);
-            bar2.Controls.Add(MakeLabel("Ctrl+cuộn chuột: zoom theo chuột • Ctrl+C: copy • Ctrl+S: lưu • Ctrl+Z: hoàn tác"));
+            bar2.Controls.Add(MakeLabel("Cuộn chuột: chỉnh kích thước công cụ • Ctrl+cuộn: zoom • Ctrl+C: copy • Ctrl+S: lưu • Ctrl+Z: hoàn tác"));
 
             _canvas = new Canvas(this) { Dock = DockStyle.Fill };
             _proposalPanel = new Panel { Dock = DockStyle.Right, Width = 300, Visible = false, Padding = new Padding(8) };
@@ -329,7 +329,7 @@ namespace ChupQuay
             Controls.Add(bar);
             Controls.Add(bar2);
             SelectTool(Tool.Arrow);
-            Shown += (s, e) => _canvas.Fit();
+            Shown += async (s, e) => { _canvas.Fit(); await ScanSensitive(true); };
         }
 
         private static Label MakeLabel(string text)
@@ -342,11 +342,31 @@ namespace ChupQuay
             b.Click += click;
             return b;
         }
-        private void AddToolButton(FlowLayoutPanel bar, Tool tool, string text)
+        private readonly ToolTip _toolTip = new ToolTip();
+        private void AddToolButton(FlowLayoutPanel bar, Tool tool, string icon, string tip)
         {
-            var b = MakeButton(text, (s, e) => SelectTool(tool));
+            var b = MakeButton(icon, (s, e) => SelectTool(tool));
+            b.Width = 40; b.Height = 32;
+            b.Font = new Font("Segoe UI", 13);
+            _toolTip.SetToolTip(b, tip);
             _toolButtons[tool] = b;
             bar.Controls.Add(b);
+        }
+        internal void AdjustToolSize(bool up)
+        {
+            NumericUpDown n;
+            switch (_tool)
+            {
+                case Tool.Arrow: n = _arrowSize; break;
+                case Tool.Highlight: n = _highlightSize; break;
+                case Tool.Blur: n = _blurSize; break;
+                case Tool.Text:
+                case Tool.Step: n = _fontSize; break;
+                default: n = _penSize; break;
+            }
+            decimal step = (n == _fontSize || n == _blurSize || n == _highlightSize) ? 2 : 1;
+            n.Value = Math.Max(n.Minimum, Math.Min(n.Maximum, n.Value + (up ? step : -step)));
+            _canvas.Invalidate();
         }
         private NumericUpDown AddSize(FlowLayoutPanel bar, string label, int value, int min, int max)
         {
@@ -509,7 +529,7 @@ namespace ChupQuay
             return result;
         }
 
-        private async System.Threading.Tasks.Task ScanSensitive()
+        private async System.Threading.Tasks.Task ScanSensitive(bool auto)
         {
             if (_scanning) return;
             _scanning = true;
@@ -525,6 +545,11 @@ namespace ChupQuay
                     _proposalList.Items.Add(r.Label + ": " + MaskText(r.Text), true);
                 _proposalPanel.Visible = _proposals.Count > 0;
                 _canvas.Invalidate();
+                if (auto && _proposals.Count > 0)
+                {
+                    ApplyProposals();
+                    return;
+                }
                 if (_proposals.Count == 0)
                     MessageBox.Show("OCR không tìm thấy họ tên/ngày sinh/địa chỉ/số điện thoại/CCCD/email/mã BN/thẻ BHYT trong ảnh.\nVẫn nên tự kiểm tra và dùng Blur che tay nếu còn thông tin nhạy cảm.",
                         "Tự mờ thông tin nhạy cảm", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -534,6 +559,7 @@ namespace ChupQuay
             }
             catch (Exception ex)
             {
+                if (auto) return;
                 MessageBox.Show("OCR lỗi: " + ex.Message, "Tự mờ thông tin nhạy cảm", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             finally { _scanning = false; if (!IsDisposed) Cursor = Cursors.Default; }
@@ -717,10 +743,7 @@ namespace ChupQuay
             if ((ModifierKeys & Keys.Control) != 0)
                 ZoomBy(e.Delta > 0 ? 1.18f : 0.85f, e.Location);
             else
-            {
-                _offset.Y += e.Delta > 0 ? 60 : -60;
-                Invalidate();
-            }
+                _editor.AdjustToolSize(e.Delta > 0);
         }
 
         protected override void OnMouseEnter(EventArgs e) { _mouseInside = true; }

@@ -265,22 +265,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             btn.toolTip = "VDH Snap"
         }
         let menu = NSMenu()
-        func item(_ title: String, _ action: Selector, _ key: String = "") {
+        func addMenuItem(_ title: String, _ action: Selector, _ key: String = "") {
             let mi = NSMenuItem(title: title, action: action, keyEquivalent: key)
             mi.target = self
             menu.addItem(mi)
         }
-        item("Chụp toàn màn hình (⌃⇧1)", #selector(captureFullClicked))
-        item("Chụp vùng chọn (⌃⇧2)", #selector(captureRegionClicked))
+        addMenuItem("Chụp toàn màn hình (⌃⇧1)", #selector(captureFullClicked))
+        addMenuItem("Chụp vùng chọn (⌃⇧2)", #selector(captureRegionClicked))
         menu.addItem(.separator())
-        item("Quay toàn màn hình (⌘⇧1)", #selector(recordFullClicked))
-        item("Quay vùng chọn (⌘⇧2)", #selector(recordRegionClicked))
+        addMenuItem("Quay toàn màn hình (⌘⇧1)", #selector(recordFullClicked))
+        addMenuItem("Quay vùng chọn (⌘⇧2)", #selector(recordRegionClicked))
         menu.addItem(.separator())
-        item("Mở ảnh có sẵn…", #selector(openImageClicked))
-        item("Mở video chỉnh sửa / blur…", #selector(openVideoClicked))
+        addMenuItem("Mở ảnh có sẵn…", #selector(openImageClicked))
+        addMenuItem("Mở video chỉnh sửa / blur…", #selector(openVideoClicked))
         menu.addItem(.separator())
-        item("Cài đặt VDH Snap…", #selector(settingsClicked), ",")
-        item("Giới thiệu VDH Snap", #selector(aboutClicked))
+        addMenuItem("Cài đặt VDH Snap…", #selector(settingsClicked), ",")
+        addMenuItem("Giới thiệu VDH Snap", #selector(aboutClicked))
         menu.addItem(.separator())
         let quit = NSMenuItem(title: "Thoát VDH Snap",
                               action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
