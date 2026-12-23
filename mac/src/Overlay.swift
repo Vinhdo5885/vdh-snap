@@ -44,7 +44,12 @@ final class OverlayController: NSObject {
     }
 
     func close() {
+        toolbar?.removeFromSuperview()
+        toolbar = nil
+        canvas?.removeFromSuperview()
+        canvas = nil
         window?.orderOut(nil)
+        window?.close()
         window = nil
         onClose?()
     }
@@ -72,6 +77,8 @@ final class OverlayController: NSObject {
         root.addSubview(c)
         window.makeFirstResponder(c)
         buildToolbar(below: rect)
+        // Tự mờ thông tin nhạy cảm ngay khi chọn vùng xong
+        ocrClicked()
     }
 
     private func buildToolbar(below rect: CGRect) {
@@ -83,21 +90,30 @@ final class OverlayController: NSObject {
         bar.wantsLayer = true
         bar.layer?.cornerRadius = 12
         bar.layer?.masksToBounds = true
+        let toolNames = ["Bút", "Mũi tên", "Khung", "Highlight", "Blur", "Chữ", "Bước 1-2-3", "Khung chú ý"]
+        let toolIcons = ["pencil", "arrow.up.right", "rectangle", "highlighter",
+                         "eye.slash", "textformat", "1.circle", "exclamationmark.square"]
         let tools = NSSegmentedControl(
-            labels: ["Bút", "Mũi tên", "Khung", "Highlight", "Blur", "Chữ", "Bước", "Chú ý"],
+            labels: Array(repeating: "", count: toolNames.count),
             trackingMode: .selectOne, target: self, action: #selector(toolChanged(_:)))
+        for (i, icon) in toolIcons.enumerated() {
+            tools.setImage(NSImage(systemSymbolName: icon,
+                                   accessibilityDescription: toolNames[i]), forSegment: i)
+            tools.setWidth(38, forSegment: i)
+            if #available(macOS 13.0, *) { tools.setToolTip(toolNames[i], forSegment: i) }
+        }
         tools.selectedSegment = 1
         let colorWell = NSColorWell()
         colorWell.color = .systemRed
         colorWell.target = self
         colorWell.action = #selector(colorChanged(_:))
-        let ocr = barButton("Tự mờ OCR", #selector(ocrClicked))
-        let undo = barButton("Hoàn tác", #selector(undoClicked))
-        let record = barButton("Quay vùng", #selector(recordClicked))
-        let pin = barButton("Ghim", #selector(pinClicked))
-        let copy = barButton("COPY", #selector(copyClicked))
-        let save = barButton("Lưu PNG", #selector(saveClicked))
-        let closeBtn = barButton("Đóng", #selector(closeClicked))
+        let ocr = barButton("Tự mờ OCR", #selector(ocrClicked), icon: "eye.slash.fill")
+        let undo = barButton("Hoàn tác", #selector(undoClicked), icon: "arrow.uturn.backward")
+        let record = barButton("Quay vùng", #selector(recordClicked), icon: "record.circle.fill")
+        let pin = barButton("Ghim lên trên", #selector(pinClicked), icon: "pin.fill")
+        let copy = barButton("Copy ảnh", #selector(copyClicked), icon: "doc.on.doc.fill")
+        let save = barButton("Lưu PNG", #selector(saveClicked), icon: "square.and.arrow.down.fill")
+        let closeBtn = barButton("Đóng", #selector(closeClicked), icon: "xmark.circle.fill")
         let row = NSStackView(views: [tools, colorWell, ocr, undo, record, pin, copy, save, closeBtn])
         row.orientation = .horizontal
         row.spacing = 8
@@ -109,10 +125,10 @@ final class OverlayController: NSObject {
             row.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -10),
             row.topAnchor.constraint(equalTo: bar.topAnchor, constant: 8),
             row.bottomAnchor.constraint(equalTo: bar.bottomAnchor, constant: -8),
-            tools.widthAnchor.constraint(equalToConstant: 470),
+            tools.widthAnchor.constraint(equalToConstant: 320),
             colorWell.widthAnchor.constraint(equalToConstant: 40)
         ])
-        let barW: CGFloat = 980, barH: CGFloat = 46
+        let barW: CGFloat = 720, barH: CGFloat = 46
         var x = min(max(8, rect.minX), max(8, screenFrame.width - barW - 8))
         var y = rect.minY - barH - 10
         if y < 8 { y = min(rect.maxY + 10, screenFrame.height - barH - 8) }
@@ -122,9 +138,13 @@ final class OverlayController: NSObject {
         toolbar = bar
     }
 
-    private func barButton(_ title: String, _ action: Selector) -> NSButton {
-        let b = NSButton(title: title, target: self, action: action)
+    private func barButton(_ title: String, _ action: Selector, icon: String) -> NSButton {
+        let b = NSButton(title: "", target: self, action: action)
         b.bezelStyle = .rounded
+        b.image = NSImage(systemSymbolName: icon, accessibilityDescription: title)
+        b.imagePosition = .imageOnly
+        b.toolTip = title
+        b.setAccessibilityLabel(title)
         return b
     }
 

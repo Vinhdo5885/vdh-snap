@@ -129,7 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func aboutClicked() {
         let alert = NSAlert()
-        alert.messageText = "VDH Snap 0.6-test (Mac)"
+        alert.messageText = "VDH Snap 0.7-test (Mac)"
         alert.informativeText = "Chụp/quay màn hình, ghi chú, blur, tự mờ OCR, dấu chìm VDH Snap.\nĐược phát triển bởi VINHDH - VNPT HCM"
         alert.runModal()
     }
@@ -157,7 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mainWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: W * scale, height: H * scale),
                               styleMask: [.titled, .closable, .miniaturizable],
                               backing: .buffered, defer: false)
-        mainWindow.title = "VDH Snap — Mac 0.6-test"
+        mainWindow.title = "VDH Snap — Mac 0.7-test"
         mainWindow.isReleasedWhenClosed = false
         let container = NSView(frame: NSRect(x: 0, y: 0, width: W * scale, height: H * scale))
         container.scaleUnitSquare(to: NSSize(width: scale, height: scale))
@@ -265,19 +265,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             btn.toolTip = "VDH Snap"
         }
         let menu = NSMenu()
-        menu.addItem(withTitle: "Chụp toàn màn hình (⌃⇧1)", action: #selector(captureFullClicked), keyEquivalent: "")
-        menu.addItem(withTitle: "Chụp vùng chọn (⌃⇧2)", action: #selector(captureRegionClicked), keyEquivalent: "")
+        func item(_ title: String, _ action: Selector, _ key: String = "") {
+            let mi = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            mi.target = self
+            menu.addItem(mi)
+        }
+        item("Chụp toàn màn hình (⌃⇧1)", #selector(captureFullClicked))
+        item("Chụp vùng chọn (⌃⇧2)", #selector(captureRegionClicked))
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quay toàn màn hình (⌘⇧1)", action: #selector(recordFullClicked), keyEquivalent: "")
-        menu.addItem(withTitle: "Quay vùng chọn (⌘⇧2)", action: #selector(recordRegionClicked), keyEquivalent: "")
+        item("Quay toàn màn hình (⌘⇧1)", #selector(recordFullClicked))
+        item("Quay vùng chọn (⌘⇧2)", #selector(recordRegionClicked))
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Mở ảnh có sẵn…", action: #selector(openImageClicked), keyEquivalent: "")
-        menu.addItem(withTitle: "Mở video chỉnh sửa / blur…", action: #selector(openVideoClicked), keyEquivalent: "")
+        item("Mở ảnh có sẵn…", #selector(openImageClicked))
+        item("Mở video chỉnh sửa / blur…", #selector(openVideoClicked))
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Cài đặt VDH Snap…", action: #selector(settingsClicked), keyEquivalent: ",")
-        menu.addItem(withTitle: "Giới thiệu VDH Snap", action: #selector(aboutClicked), keyEquivalent: "")
+        item("Cài đặt VDH Snap…", #selector(settingsClicked), ",")
+        item("Giới thiệu VDH Snap", #selector(aboutClicked))
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Thoát VDH Snap", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let quit = NSMenuItem(title: "Thoát VDH Snap",
+                              action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        quit.target = NSApp
+        menu.addItem(quit)
         item.menu = menu
         statusItem = item
     }
@@ -329,6 +337,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func captureRegionClicked() { startOverlay(preselectFull: false) }
 
     private func startOverlay(preselectFull: Bool) {
+        overlay?.close()
+        overlay = nil
         Task { @MainActor in
             guard await ensurePermission() else {
                 mainWindow.makeKeyAndOrderFront(nil)
