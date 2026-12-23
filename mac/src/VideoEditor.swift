@@ -77,6 +77,18 @@ final class VideoOverlayView: NSView {
         NSGraphicsContext.restoreGraphicsState()
     }
 
+    override func scrollWheel(with event: NSEvent) {
+        let up = event.scrollingDeltaY > 0
+        switch tool {
+        case .text, .step:
+            fontSize = min(96, max(12, fontSize + (up ? 2 : -2)))
+        case .blur:
+            blurLevel = min(48, max(4, blurLevel + (up ? 2 : -2)))
+        default:
+            lineWidth = min(24, max(1, lineWidth + (up ? 1 : -1)))
+        }
+        needsDisplay = true
+    }
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
         let ip = toVideo(convert(event.locationInWindow, from: nil))

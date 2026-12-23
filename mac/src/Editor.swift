@@ -45,6 +45,7 @@ final class EditorCanvas: NSView {
     private var dragStart: CGPoint?
     private var mouseView: CGPoint?
     private var flattenedCache: NSImage?
+    private var sizeBadgeUntil: Date?
 
     init(image: NSImage, imageSize: CGSize) {
         self.baseImage = image
@@ -100,6 +101,25 @@ final class EditorCanvas: NSView {
         }
         if loupeEnabled, let m = mouseView, r.contains(m) {
             drawLoupe(at: m)
+        }
+        if let until = sizeBadgeUntil, until > Date(), let m = mouseView {
+            let label: String
+            switch tool {
+            case .text, .step: label = "Cỡ chữ \(Int(fontSize))"
+            case .blur: label = "Blur \(Int(blurLevel))"
+            default: label = "Độ dày \(Int(lineWidth))"
+            }
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.boldSystemFont(ofSize: 13),
+                .foregroundColor: NSColor.white,
+                .backgroundColor: NSColor.black.withAlphaComponent(0.75)
+            ]
+            (label as NSString).draw(at: CGPoint(x: m.x + 16, y: m.y + 16), withAttributes: attrs)
+            let d = max(4, lineWidth * viewScale)
+            NSColor.systemBlue.setStroke()
+            let circle = NSBezierPath(ovalIn: CGRect(x: m.x - d / 2, y: m.y - d / 2, width: d, height: d))
+            circle.lineWidth = 1.5
+            circle.stroke()
         }
     }
 
@@ -391,13 +411,26 @@ final class EditorCanvas: NSView {
                                        options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow],
                                        owner: self, userInfo: nil))
     }
+    // Cuộn chuột chỉnh kích thước công cụ như Sleekshot:
+    // bút/mũi tên/khung = độ dày, chữ/bước = cỡ chữ, blur = mức blur.
+    // Giữ ⌃ + cuộn = zoom kính lúp.
     override func scrollWheel(with event: NSEvent) {
+        let up = event.scrollingDeltaY > 0
         if event.modifierFlags.contains(.control) {
-            loupeZoom = min(6, max(1.5, loupeZoom + (event.scrollingDeltaY > 0 ? 0.25 : -0.25)))
-            needsDisplay = true
+            loupeZoom = min(6, max(1.5, loupeZoom + (up ? 0.25 : -0.25)))
         } else {
-            super.scrollWheel(with: event)
+            switch tool {
+            case .text, .step:
+                fontSize = min(96, max(12, fontSize + (up ? 2 : -2)))
+            case .blur:
+                blurLevel = min(48, max(4, blurLevel + (up ? 2 : -2)))
+            default:
+                lineWidth = min(24, max(1, lineWidth + (up ? 1 : -1)))
+            }
+            mouseView = convert(event.locationInWindow, from: nil)
+            sizeBadgeUntil = Date().addingTimeInterval(1.2)
         }
+        needsDisplay = true
     }
     override func keyDown(with event: NSEvent) {
         if event.modifierFlags.contains(.command) {
