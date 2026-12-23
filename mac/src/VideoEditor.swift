@@ -47,6 +47,7 @@ final class VideoOverlayView: NSView {
             a.zoomInSeconds = zoomInSeconds
             a.zoomHoldSeconds = zoomHoldSeconds
             a.zoomOutSeconds = zoomOutSeconds
+            a.zoomLevel = zoomLevel
             a.startTime = currentTime
             a.endTime = min(duration, currentTime + zoomInSeconds + zoomHoldSeconds + zoomOutSeconds)
         } else if wholeVideo {
@@ -111,10 +112,10 @@ final class VideoOverlayView: NSView {
         switch a.tool {
         case .pen, .highlight: a.points.append(ip)
         case .arrow: a.points = [start, ip]
-        case .rect, .blur, .zoom:
+        case .rect, .blur, .zoom, .attention:
             a.rect = CGRect(x: min(start.x, ip.x), y: min(start.y, ip.y),
                             width: abs(ip.x - start.x), height: abs(ip.y - start.y))
-        case .text, .step, .zoom: break
+        case .text, .step, .zoom, .attention: break
         }
         drawing = a
         needsDisplay = true
@@ -127,7 +128,7 @@ final class VideoOverlayView: NSView {
         switch a.tool {
         case .pen, .highlight: ok = a.points.count > 1
         case .arrow: ok = a.points.count >= 2 && hypot(a.points[1].x - a.points[0].x, a.points[1].y - a.points[0].y) > 4
-        case .rect, .blur: ok = a.rect.width > 4 && a.rect.height > 4
+        case .rect, .blur, .attention: ok = a.rect.width > 4 && a.rect.height > 4
         case .zoom: ok = a.rect.width > 20 && a.rect.height > 20
         case .text, .step: ok = false
         }
@@ -165,6 +166,11 @@ enum VideoZoom {
         if p <= 0 { return CGRect(origin: .zero, size: videoSize) }
         let aspect = videoSize.width / max(videoSize.height, 1)
         var target = a.rect
+        if a.zoomLevel > 1.01 {
+            let w = videoSize.width / CGFloat(a.zoomLevel)
+            let h = w / aspect
+            target = CGRect(x: a.rect.midX - w / 2, y: a.rect.midY - h / 2, width: w, height: h)
+        }
         if target.width / max(target.height, 1) < aspect {
             let w = target.height * aspect
             target.origin.x -= (w - target.width) / 2
@@ -268,6 +274,86 @@ final class AnnotationCompositor: NSObject, AVVideoCompositing {
     }
 }
 
+// Lớp phủ trên timeline: khối Zoom kéo được để chỉnh bắt đầu/kết thúc.
+final class TimelineOverlayView: NSView {
+    var annotations: [Annotation] = []
+    var duration: Double = 0
+    var onChange: (() -> Void)?
+    private var dragIndex: Int?
+    private var dragMode: Int = 0 // 0 di chuyển, 1 mép trái, 2 mép phải
+    private var dragStartX: CGFloat = 0
+    private var origStart: Double = 0
+    private var origEnd: Double = 0
+
+    override var isFlipped: Bool { true }
+
+    private func x(for t: Double) -> CGFloat {
+        duration > 0 ? CGFloat(t / duration) * bounds.width : 0
+    }
+    private func time(forX x: CGFloat) -> Double {
+        bounds.width > 0 ? Double(x / bounds.width) * duration : 0
+    }
+    private func rowY(_ tool: ToolKind) -> CGFloat { tool == .zoom ? 1 : (tool == .blur ? 16 : 31) }
+    override func draw(_ dirtyRect: NSRect) {
+        for a in annotations where (a.tool == .zoom || a.tool == .blur || a.tool == .attention) && a.enabled {
+            let end = min(a.endTime, duration)
+            let r = NSRect(x: x(for: a.startTime), y: rowY(a.tool),
+                           width: max(10, x(for: end) - x(for: a.startTime)),
+                           height: 13)
+            (a.tool == .zoom ? NSColor.systemTeal
+                : (a.tool == .blur ? NSColor.systemOrange : NSColor.systemRed))
+                .withAlphaComponent(0.85).setFill()
+            NSBezierPath(roundedRect: r, xRadius: 4, yRadius: 4).fill()
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.boldSystemFont(ofSize: 9),
+                .foregroundColor: NSColor.white
+            ]
+            ((a.tool == .zoom ? "Zoom" : (a.tool == .blur ? "Blur" : "Chú ý")) as NSString)
+                .draw(at: CGPoint(x: r.minX + 4, y: r.minY + 1), withAttributes: attrs)
+        }
+    }
+    override func mouseDown(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        for (i, a) in annotations.enumerated() where (a.tool == .zoom || a.tool == .blur || a.tool == .attention) && a.enabled {
+            let x1 = x(for: a.startTime), x2 = x(for: min(a.endTime, duration))
+            if p.y >= rowY(a.tool) && p.y <= rowY(a.tool) + 13 && p.x >= x1 - 4 && p.x <= x2 + 4 {
+                dragIndex = i
+                dragMode = abs(p.x - x1) < 7 ? 1 : (abs(p.x - x2) < 7 ? 2 : 0)
+                dragStartX = p.x
+                origStart = a.startTime
+                origEnd = min(a.endTime, duration)
+                return
+            }
+        }
+    }
+    override func mouseDragged(with event: NSEvent) {
+        guard let i = dragIndex, annotations.indices.contains(i) else { return }
+        let p = convert(event.locationInWindow, from: nil)
+        let dt = time(forX: p.x - dragStartX)
+        var a = annotations[i]
+        let minLen = a.tool == .zoom ? a.zoomInSeconds + a.zoomOutSeconds + 0.1 : 0.2
+        switch dragMode {
+        case 1:
+            a.startTime = min(max(0, origStart + dt), origEnd - minLen)
+            a.endTime = origEnd
+        case 2:
+            a.startTime = origStart
+            a.endTime = max(min(duration, origEnd + dt), origStart + minLen)
+        default:
+            let len = origEnd - origStart
+            a.startTime = min(max(0, origStart + dt), max(0, duration - len))
+            a.endTime = a.startTime + len
+        }
+        if a.tool == .zoom {
+            a.zoomHoldSeconds = max(0, a.endTime - a.startTime - a.zoomInSeconds - a.zoomOutSeconds)
+        }
+        annotations[i] = a
+        needsDisplay = true
+        onChange?()
+    }
+    override func mouseUp(with event: NSEvent) { dragIndex = nil }
+}
+
 final class VideoEditorController: NSWindowController, NSWindowDelegate {
     var onClose: ((VideoEditorController) -> Void)?
     private let url: URL
@@ -278,6 +364,7 @@ final class VideoEditorController: NSWindowController, NSWindowDelegate {
     private var overlay: VideoOverlayView!
     private var playButton: NSButton!
     private var timeline: NSSlider!
+    private var timelineOverlay: TimelineOverlayView!
     private var timeLabel: NSTextField!
     private var statusLabel: NSTextField!
     private var listStack: NSStackView!
@@ -351,16 +438,16 @@ final class VideoEditorController: NSWindowController, NSWindowDelegate {
 
     private func buildUI() {
         guard let content = window?.contentView else { return }
-        let W: CGFloat = 1180, H: CGFloat = 800, topH: CGFloat = 100, sideW: CGFloat = 252, timeH: CGFloat = 56
+        let W: CGFloat = 1180, H: CGFloat = 800, topH: CGFloat = 100, sideW: CGFloat = 252, timeH: CGFloat = 103
 
         let top = NSView(frame: NSRect(x: 0, y: H - topH, width: W, height: topH))
         top.autoresizingMask = [.width, .minYMargin]
         content.addSubview(top)
 
-        let tools = NSSegmentedControl(labels: ["Bút", "Mũi tên", "Khung", "Highlight", "Blur", "Chữ", "Bước 1-2-3", "Zoom vùng"],
+        let tools = NSSegmentedControl(labels: ["Bút", "Mũi tên", "Khung", "Highlight", "Blur", "Chữ", "Bước 1-2-3", "Zoom vùng", "Khung chú ý"],
                                        trackingMode: .selectOne, target: self, action: #selector(toolChanged(_:)))
         tools.selectedSegment = 4
-        tools.frame = NSRect(x: 12, y: 58, width: 630, height: 28)
+        tools.frame = NSRect(x: 12, y: 58, width: 725, height: 28)
         top.addSubview(tools)
         let colorWell = NSColorWell(frame: NSRect(x: 567, y: 58, width: 44, height: 28))
         colorWell.color = .systemRed
@@ -368,12 +455,12 @@ final class VideoEditorController: NSWindowController, NSWindowDelegate {
         colorWell.action = #selector(colorChanged(_:))
         top.addSubview(colorWell)
         let undoBtn = button("Hoàn tác", #selector(undoClicked))
-        undoBtn.frame = NSRect(x: 706, y: 58, width: 90, height: 28)
+        undoBtn.frame = NSRect(x: 793, y: 58, width: 80, height: 28)
         top.addSubview(undoBtn)
         wholeToggle = NSButton(checkboxWithTitle: "Áp dụng toàn video (bỏ tích = từ giây hiện tại)",
                                target: self, action: #selector(wholeChanged(_:)))
         wholeToggle.state = .on
-        wholeToggle.frame = NSRect(x: 806, y: 60, width: 360, height: 24)
+        wholeToggle.frame = NSRect(x: 879, y: 60, width: 290, height: 24)
         top.addSubview(wholeToggle)
 
         var x: CGFloat = 12
@@ -436,6 +523,17 @@ final class VideoEditorController: NSWindowController, NSWindowDelegate {
         timeLabel.frame = NSRect(x: W - sideW - 118, y: 18, width: 110, height: 22)
         timeLabel.autoresizingMask = [.minXMargin]
         timeBar.addSubview(timeLabel)
+        timelineOverlay = TimelineOverlayView(frame: NSRect(x: 112, y: 46, width: W - sideW - 240, height: 45))
+        timelineOverlay.autoresizingMask = [.width]
+        timelineOverlay.duration = duration
+        timelineOverlay.onChange = { [weak self] in
+            guard let self = self else { return }
+            self.overlay.annotations = self.timelineOverlay.annotations
+            self.overlay.needsDisplay = true
+            self.applyZoomTransform(at: self.overlay.currentTime)
+            self.rebuildList()
+        }
+        timeBar.addSubview(timelineOverlay)
 
         // Panel phải: danh sách ghi chú + xuất
         let side = NSView(frame: NSRect(x: W - sideW, y: 0, width: sideW, height: H - topH))
@@ -446,7 +544,7 @@ final class VideoEditorController: NSWindowController, NSWindowDelegate {
         listTitle.frame = NSRect(x: 12, y: H - topH - 30, width: sideW - 24, height: 20)
         listTitle.autoresizingMask = [.minYMargin]
         side.addSubview(listTitle)
-        let scroll = NSScrollView(frame: NSRect(x: 8, y: 246, width: sideW - 16, height: H - topH - 284))
+        let scroll = NSScrollView(frame: NSRect(x: 8, y: 268, width: sideW - 16, height: H - topH - 306))
         scroll.autoresizingMask = [.height, .minYMargin]
         scroll.hasVerticalScroller = true
         scroll.borderType = .bezelBorder
@@ -469,10 +567,11 @@ final class VideoEditorController: NSWindowController, NSWindowDelegate {
 
         let zoomTitle = label("Zoom vùng: kéo chọn vùng trên video")
         zoomTitle.font = NSFont.boldSystemFont(ofSize: 12)
-        zoomTitle.frame = NSRect(x: 12, y: 218, width: sideW - 24, height: 18)
+        zoomTitle.frame = NSRect(x: 12, y: 240, width: sideW - 24, height: 18)
         side.addSubview(zoomTitle)
-        var zy: CGFloat = 192
+        var zy: CGFloat = 216
         for (title, minV, maxV, val, sel) in [
+            ("Mức phóng", 1.0, 4.0, 2.0, #selector(zoomLevelChanged(_:))),
             ("Phóng vào", 0.3, 2.0, 1.0, #selector(zoomInChanged(_:))),
             ("Giữ", 0.0, 5.0, 2.0, #selector(zoomHoldChanged(_:))),
             ("Thu về", 0.3, 2.0, 1.0, #selector(zoomOutChanged(_:)))
@@ -589,6 +688,7 @@ final class VideoEditorController: NSWindowController, NSWindowDelegate {
     @objc private func fontChanged(_ sender: NSSlider) { overlay.fontSize = CGFloat(sender.doubleValue) }
     @objc private func blurChanged(_ sender: NSSlider) { overlay.blurLevel = CGFloat(sender.doubleValue) }
     @objc private func wholeChanged(_ sender: NSButton) { overlay.wholeVideo = sender.state == .on }
+    @objc private func zoomLevelChanged(_ sender: NSSlider) { overlay.zoomLevel = sender.doubleValue }
     @objc private func zoomInChanged(_ sender: NSSlider) { overlay.zoomInSeconds = sender.doubleValue }
     @objc private func zoomHoldChanged(_ sender: NSSlider) { overlay.zoomHoldSeconds = sender.doubleValue }
     @objc private func zoomOutChanged(_ sender: NSSlider) { overlay.zoomOutSeconds = sender.doubleValue }
@@ -643,10 +743,16 @@ final class VideoEditorController: NSWindowController, NSWindowDelegate {
         case .text: return "Chữ: \(a.text)"
         case .step: return "Bước \(a.text)"
         case .zoom: return "Zoom vùng"
+        case .attention: return "Khung chú ý"
         }
     }
 
     private func rebuildList() {
+        if timelineOverlay != nil {
+            timelineOverlay.annotations = overlay.annotations
+            timelineOverlay.duration = duration
+            timelineOverlay.needsDisplay = true
+        }
         guard listStack != nil else { return }
         for v in listStack.arrangedSubviews {
             listStack.removeArrangedSubview(v)

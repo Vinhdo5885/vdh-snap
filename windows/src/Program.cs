@@ -220,7 +220,7 @@ namespace ChupQuay
         }
     }
     // ---------- Image editor ----------
-    internal enum Tool { Pen, Arrow, Rect, Highlight, Blur, Text, Step, Pan }
+    internal enum Tool { Pen, Arrow, Rect, Highlight, Blur, Text, Step, Attention, Pan }
 
     internal sealed class EditorForm : Form
     {
@@ -258,6 +258,7 @@ namespace ChupQuay
             AddToolButton(bar, Tool.Blur, "🌫️ Blur che");
             AddToolButton(bar, Tool.Text, "🔤 Ghi chú");
             AddToolButton(bar, Tool.Step, "① Bước 1-2-3");
+            AddToolButton(bar, Tool.Attention, "▢ Khung chú ý");
             AddToolButton(bar, Tool.Pan, "✋ Di chuyển");
 
             bar.Controls.Add(MakeLabel("Màu:"));
@@ -824,6 +825,10 @@ namespace ChupQuay
                     var r = RectFromPoints(a, b);
                     if (r.Width > 3 && r.Height > 3) { _editor.PushUndo(); DrawRect(r); }
                     break;
+                case Tool.Attention:
+                    var ar = RectFromPoints(a, b);
+                    if (ar.Width > 3 && ar.Height > 3) { _editor.PushUndo(); DrawAttention(ar); }
+                    break;
                 case Tool.Blur:
                     _editor.ApplyBlur(RectFromPoints(a, b));
                     break;
@@ -882,6 +887,34 @@ namespace ChupQuay
             }
         }
 
+        private void DrawAttention(Rectangle r)
+        {
+            using (var g = Graphics.FromImage(_editor.Image))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                float radius = Math.Min(22, Math.Min(r.Width, r.Height) / 4f);
+                using (var path = RoundedRect(r, radius))
+                {
+                    using (var pen = new Pen(Color.FromArgb(90, _editor.CurrentColor), _editor.PenSize * 3.2f))
+                        g.DrawPath(pen, path);
+                    using (var pen = new Pen(_editor.CurrentColor, _editor.PenSize * 1.8f))
+                        g.DrawPath(pen, path);
+                }
+            }
+        }
+
+        private static System.Drawing.Drawing2D.GraphicsPath RoundedRect(Rectangle r, float radius)
+        {
+            var path = new System.Drawing.Drawing2D.GraphicsPath();
+            float d = radius * 2;
+            path.AddArc(r.X, r.Y, d, d, 180, 90);
+            path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
         private void DrawRect(Rectangle r)
         {
             using (var g = Graphics.FromImage(_editor.Image))
@@ -904,7 +937,7 @@ namespace ChupQuay
                     layer.Rect.Width * _zoom, layer.Rect.Height * _zoom));
             }
 
-            if (_dragging && (_editor.CurrentTool == Tool.Arrow || _editor.CurrentTool == Tool.Rect || _editor.CurrentTool == Tool.Blur))
+            if (_dragging && (_editor.CurrentTool == Tool.Arrow || _editor.CurrentTool == Tool.Rect || _editor.CurrentTool == Tool.Blur || _editor.CurrentTool == Tool.Attention))
             {
                 var a = _dragStartScreen; var b = _dragCurrentScreen;
                 using (var pen = new Pen(Color.DeepSkyBlue, 2) { DashStyle = DashStyle.Dash })
