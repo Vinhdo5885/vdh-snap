@@ -131,7 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.runModal()
     }
 
-    private func label(_ s: String, bold: Bool = false, size: CGFloat = 13) -> NSTextField {
+    private func label(_ s: String, bold: Bool = false, size: CGFloat = 18) -> NSTextField {
         let l = NSTextField(labelWithString: s)
         l.font = bold ? NSFont.boldSystemFont(ofSize: size) : NSFont.systemFont(ofSize: size)
         return l
@@ -139,13 +139,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func button(_ title: String, _ action: Selector) -> NSButton {
         let b = NSButton(title: title, target: self, action: action)
         b.bezelStyle = .rounded
-        b.font = NSFont.systemFont(ofSize: 14)
+        b.font = NSFont.systemFont(ofSize: 20)
         return b
     }
 
     private func buildMainWindow() {
         let W: CGFloat = 560, H: CGFloat = 692
-        let scale: CGFloat = 0.75 // cửa sổ chính nhỏ lại 75%
+        let scale: CGFloat = 0.5 // cửa sổ chính nhỏ lại 50%, chữ phóng bù để vẫn đọc được
         mainWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: W * scale, height: H * scale),
                               styleMask: [.titled, .closable, .miniaturizable],
                               backing: .buffered, defer: false)
@@ -156,7 +156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mainWindow.contentView = container
         let content = container
 
-        let title = label("VDH Snap", bold: true, size: 26)
+        let title = label("VDH Snap", bold: true, size: 34)
         title.frame = NSRect(x: 24, y: H - 56, width: 300, height: 34)
         content.addSubview(title)
         let sub = label("Chụp màn hình · Quay video · Blur · Tự mờ OCR · Dấu chìm")
@@ -189,7 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         content.addSubview(openVideoBtn)
 
         y -= 44
-        let wmTitle = label("Dấu chìm VDH Snap — góc dưới bên phải", bold: true, size: 15)
+        let wmTitle = label("Dấu chìm VDH Snap — góc dưới bên phải", bold: true, size: 20)
         wmTitle.frame = NSRect(x: 24, y: y, width: 512, height: 22)
         content.addSubview(wmTitle)
         y -= 34
