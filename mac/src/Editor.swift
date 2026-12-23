@@ -2,7 +2,7 @@ import AppKit
 import UniformTypeIdentifiers
 
 enum ToolKind: Int {
-    case pen = 0, arrow, rect, highlight, blur, text, step
+    case pen = 0, arrow, rect, highlight, blur, text, step, zoom
 }
 
 struct Annotation {
@@ -18,6 +18,9 @@ struct Annotation {
     var label: String = ""   // nhãn OCR nếu là vùng tự mờ
     var startTime: Double = 0  // video: giây bắt đầu áp dụng
     var endTime: Double = .greatestFiniteMagnitude // video: giây kết thúc
+    var zoomInSeconds: Double = 1   // video zoom: thời gian phóng vào
+    var zoomHoldSeconds: Double = 2 // video zoom: giữ nguyên
+    var zoomOutSeconds: Double = 1  // video zoom: thu về
     var ocrText: String = ""
 }
 
@@ -221,6 +224,14 @@ final class EditorCanvas: NSView {
                                                withAttributes: attrs)
                 }
             }
+        case .zoom:
+            if editor {
+                NSColor.systemTeal.setStroke()
+                let path = NSBezierPath(rect: a.rect)
+                path.lineWidth = max(2, 2 / max(viewScale, 0.01))
+                path.setLineDash([8, 6], count: 2, phase: 0)
+                path.stroke()
+            }
         case .step:
             guard let p = a.points.first else { return }
             let r = max(14, a.fontSize * 0.72)
@@ -328,7 +339,7 @@ final class EditorCanvas: NSView {
         case .rect, .blur:
             a.rect = CGRect(x: min(start.x, ip.x), y: min(start.y, ip.y),
                             width: abs(ip.x - start.x), height: abs(ip.y - start.y))
-        case .text, .step:
+        case .text, .step, .zoom:
             break
         }
         drawing = a
@@ -344,7 +355,7 @@ final class EditorCanvas: NSView {
         case .pen, .highlight: ok = a.points.count > 1
         case .arrow: ok = a.points.count >= 2 && hypot(a.points[1].x - a.points[0].x, a.points[1].y - a.points[0].y) > 4
         case .rect, .blur: ok = a.rect.width > 4 && a.rect.height > 4
-        case .text, .step: ok = false
+        case .text, .step, .zoom: ok = false
         }
         if ok {
             annotations.append(a)

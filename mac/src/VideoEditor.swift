@@ -17,6 +17,9 @@ final class VideoOverlayView: NSView {
     var currentTime: Double = 0
     var duration: Double = 0
     var wholeVideo = true
+    var zoomInSeconds: Double = 1
+    var zoomHoldSeconds: Double = 2
+    var zoomOutSeconds: Double = 1
     var frameImage: NSImage?
     var onChange: (() -> Void)?
     var onTextClick: ((CGPoint) -> Void)?
@@ -40,7 +43,13 @@ final class VideoOverlayView: NSView {
     }
 
     private func stamp(_ a: inout Annotation) {
-        if wholeVideo {
+        if a.tool == .zoom {
+            a.zoomInSeconds = zoomInSeconds
+            a.zoomHoldSeconds = zoomHoldSeconds
+            a.zoomOutSeconds = zoomOutSeconds
+            a.startTime = currentTime
+            a.endTime = min(duration, currentTime + zoomInSeconds + zoomHoldSeconds + zoomOutSeconds)
+        } else if wholeVideo {
             a.startTime = 0
             a.endTime = duration
         } else {
@@ -58,7 +67,7 @@ final class VideoOverlayView: NSView {
         // Dùng lại bộ vẽ của trình chỉnh ảnh (blur lấy khung hình hiện tại)
         let dummy = EditorCanvas(image: frameImage ?? NSImage(size: videoSize), imageSize: videoSize)
         dummy.frame = NSRect(origin: .zero, size: r.size)
-        for a in annotations where a.enabled && currentTime >= a.startTime && currentTime <= a.endTime {
+        for a in annotations where a.enabled && (a.tool == .zoom || (currentTime >= a.startTime && currentTime <= a.endTime)) {
             dummy.drawAnnotation(a, editor: true)
         }
         if let d = drawing { dummy.drawAnnotation(d, editor: true) }
@@ -102,10 +111,10 @@ final class VideoOverlayView: NSView {
         switch a.tool {
         case .pen, .highlight: a.points.append(ip)
         case .arrow: a.points = [start, ip]
-        case .rect, .blur:
+        case .rect, .blur, .zoom:
             a.rect = CGRect(x: min(start.x, ip.x), y: min(start.y, ip.y),
                             width: abs(ip.x - start.x), height: abs(ip.y - start.y))
-        case .text, .step: break
+        case .text, .step, .zoom: break
         }
         drawing = a
         needsDisplay = true
@@ -119,6 +128,7 @@ final class VideoOverlayView: NSView {
         case .pen, .highlight: ok = a.points.count > 1
         case .arrow: ok = a.points.count >= 2 && hypot(a.points[1].x - a.points[0].x, a.points[1].y - a.points[0].y) > 4
         case .rect, .blur: ok = a.rect.width > 4 && a.rect.height > 4
+        case .zoom: ok = a.rect.width > 20 && a.rect.height > 20
         case .text, .step: ok = false
         }
         if ok {
@@ -126,6 +136,56 @@ final class VideoOverlayView: NSView {
             onChange?()
         }
         needsDisplay = true
+    }
+}
+
+// Zoom vùng chọn: phóng mượt vào vùng, giữ, rồi thu về.
+enum VideoZoom {
+    static func progress(_ a: Annotation, at t: Double) -> CGFloat {
+        let local = t - a.startTime
+        if local <= 0 { return 0 }
+        if local < a.zoomInSeconds {
+            return smooth(CGFloat(local / max(a.zoomInSeconds, 0.01)))
+        }
+        let holdEnd = a.zoomInSeconds + a.zoomHoldSeconds
+        if local < holdEnd { return 1 }
+        let outLocal = local - holdEnd
+        if outLocal < a.zoomOutSeconds {
+            return 1 - smooth(CGFloat(outLocal / max(a.zoomOutSeconds, 0.01)))
+        }
+        return 0
+    }
+    private static func smooth(_ x: CGFloat) -> CGFloat {
+        let c = min(max(x, 0), 1)
+        return c * c * (3 - 2 * c)
+    }
+    /// Vùng cắt tại thời điểm t, giữ đúng tỉ lệ khung video để không méo hình.
+    static func cropRect(_ a: Annotation, videoSize: CGSize, at t: Double) -> CGRect {
+        let p = progress(a, at: t)
+        if p <= 0 { return CGRect(origin: .zero, size: videoSize) }
+        let aspect = videoSize.width / max(videoSize.height, 1)
+        var target = a.rect
+        if target.width / max(target.height, 1) < aspect {
+            let w = target.height * aspect
+            target.origin.x -= (w - target.width) / 2
+            target.size.width = w
+        } else {
+            let h = target.width / aspect
+            target.origin.y -= (h - target.height) / 2
+            target.size.height = h
+        }
+        target.size.width = min(target.width, videoSize.width)
+        target.size.height = min(target.height, videoSize.height)
+        target.origin.x = min(max(target.origin.x, 0), videoSize.width - target.width)
+        target.origin.y = min(max(target.origin.y, 0), videoSize.height - target.height)
+        let full = CGRect(origin: .zero, size: videoSize)
+        return CGRect(x: full.minX + (target.minX - full.minX) * p,
+                      y: full.minY + (target.minY - full.minY) * p,
+                      width: full.width + (target.width - full.width) * p,
+                      height: full.height + (target.height - full.height) * p)
+    }
+    static func active(_ annotations: [Annotation], at t: Double) -> Annotation? {
+        annotations.first { $0.tool == .zoom && $0.enabled && progress($0, at: t) > 0 }
     }
 }
 
@@ -158,11 +218,33 @@ final class AnnotationCompositor: NSObject, AVVideoCompositing {
             request.finish(withComposedVideoFrame: source)
             return
         }
-        let frameImage = NSImage(cgImage: frameCG, size: size)
-        let canvas = EditorCanvas(image: frameImage, imageSize: size)
-        canvas.annotations = Self.annotations.filter {
-            $0.enabled && t >= $0.startTime && t <= $0.endTime
+        var frameImage = NSImage(cgImage: frameCG, size: size)
+        var active = Self.annotations.filter {
+            $0.enabled && $0.tool != .zoom && t >= $0.startTime && t <= $0.endTime
         }
+        if let zoom = VideoZoom.active(Self.annotations, at: t) {
+            let crop = VideoZoom.cropRect(zoom, videoSize: size, at: t)
+            if crop.width > 4, crop.height > 4,
+               let cropped = frameCG.cropping(to: crop) {
+                frameImage = NSImage(cgImage: cropped, size: size)
+                let kx = size.width / crop.width, ky = size.height / crop.height
+                active = active.map { a in
+                    var b = a
+                    b.points = a.points.map {
+                        CGPoint(x: ($0.x - crop.minX) * kx, y: ($0.y - crop.minY) * ky)
+                    }
+                    b.rect = CGRect(x: (a.rect.minX - crop.minX) * kx,
+                                    y: (a.rect.minY - crop.minY) * ky,
+                                    width: a.rect.width * kx, height: a.rect.height * ky)
+                    b.width = a.width * kx
+                    b.fontSize = a.fontSize * kx
+                    b.blurLevel = a.blurLevel * kx
+                    return b
+                }
+            }
+        }
+        let canvas = EditorCanvas(image: frameImage, imageSize: size)
+        canvas.annotations = active
         let composed = canvas.renderFlattened(includeWatermark: true)
         guard let composedCG = composed.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
             request.finish(withComposedVideoFrame: source)
@@ -241,6 +323,7 @@ final class VideoEditorController: NSWindowController, NSWindowDelegate {
             let t = CMTimeGetSeconds(time)
             self.overlay.currentTime = t
             self.overlay.needsDisplay = true
+            self.applyZoomTransform(at: t)
             if !self.scrubbing { self.timeline.doubleValue = t }
             self.updateTimeUI(t)
             if self.player.rate > 0 && Int(t * 10) % 5 == 0 { self.extractFrame(at: t) }
@@ -274,10 +357,10 @@ final class VideoEditorController: NSWindowController, NSWindowDelegate {
         top.autoresizingMask = [.width, .minYMargin]
         content.addSubview(top)
 
-        let tools = NSSegmentedControl(labels: ["Bút", "Mũi tên", "Khung", "Highlight", "Blur", "Chữ", "Bước 1-2-3"],
+        let tools = NSSegmentedControl(labels: ["Bút", "Mũi tên", "Khung", "Highlight", "Blur", "Chữ", "Bước 1-2-3", "Zoom vùng"],
                                        trackingMode: .selectOne, target: self, action: #selector(toolChanged(_:)))
         tools.selectedSegment = 4
-        tools.frame = NSRect(x: 12, y: 58, width: 545, height: 28)
+        tools.frame = NSRect(x: 12, y: 58, width: 630, height: 28)
         top.addSubview(tools)
         let colorWell = NSColorWell(frame: NSRect(x: 567, y: 58, width: 44, height: 28))
         colorWell.color = .systemRed
@@ -285,12 +368,12 @@ final class VideoEditorController: NSWindowController, NSWindowDelegate {
         colorWell.action = #selector(colorChanged(_:))
         top.addSubview(colorWell)
         let undoBtn = button("Hoàn tác", #selector(undoClicked))
-        undoBtn.frame = NSRect(x: 621, y: 58, width: 100, height: 28)
+        undoBtn.frame = NSRect(x: 706, y: 58, width: 90, height: 28)
         top.addSubview(undoBtn)
         wholeToggle = NSButton(checkboxWithTitle: "Áp dụng toàn video (bỏ tích = từ giây hiện tại)",
                                target: self, action: #selector(wholeChanged(_:)))
         wholeToggle.state = .on
-        wholeToggle.frame = NSRect(x: 731, y: 60, width: 430, height: 24)
+        wholeToggle.frame = NSRect(x: 806, y: 60, width: 360, height: 24)
         top.addSubview(wholeToggle)
 
         var x: CGFloat = 12
@@ -327,6 +410,7 @@ final class VideoEditorController: NSWindowController, NSWindowDelegate {
         playerLayer.videoGravity = .resizeAspect
         container.layer?.addSublayer(playerLayer)
         overlay = VideoOverlayView(frame: container.bounds)
+        overlay.wantsLayer = true
         overlay.autoresizingMask = [.width, .height]
         overlay.tool = .blur
         overlay.onChange = { [weak self] in self?.rebuildList() }
@@ -362,7 +446,7 @@ final class VideoEditorController: NSWindowController, NSWindowDelegate {
         listTitle.frame = NSRect(x: 12, y: H - topH - 30, width: sideW - 24, height: 20)
         listTitle.autoresizingMask = [.minYMargin]
         side.addSubview(listTitle)
-        let scroll = NSScrollView(frame: NSRect(x: 8, y: 150, width: sideW - 16, height: H - topH - 188))
+        let scroll = NSScrollView(frame: NSRect(x: 8, y: 246, width: sideW - 16, height: H - topH - 284))
         scroll.autoresizingMask = [.height, .minYMargin]
         scroll.hasVerticalScroller = true
         scroll.borderType = .bezelBorder
@@ -382,6 +466,26 @@ final class VideoEditorController: NSWindowController, NSWindowDelegate {
         ])
         scroll.documentView = doc
         side.addSubview(scroll)
+
+        let zoomTitle = label("Zoom vùng: kéo chọn vùng trên video")
+        zoomTitle.font = NSFont.boldSystemFont(ofSize: 12)
+        zoomTitle.frame = NSRect(x: 12, y: 218, width: sideW - 24, height: 18)
+        side.addSubview(zoomTitle)
+        var zy: CGFloat = 192
+        for (title, minV, maxV, val, sel) in [
+            ("Phóng vào", 0.3, 2.0, 1.0, #selector(zoomInChanged(_:))),
+            ("Giữ", 0.0, 5.0, 2.0, #selector(zoomHoldChanged(_:))),
+            ("Thu về", 0.3, 2.0, 1.0, #selector(zoomOutChanged(_:)))
+        ] as [(String, Double, Double, Double, Selector)] {
+            let l = label(title)
+            l.frame = NSRect(x: 12, y: zy, width: 64, height: 18)
+            side.addSubview(l)
+            let sl = NSSlider(value: val, minValue: minV, maxValue: maxV, target: self, action: sel)
+            sl.isContinuous = true
+            sl.frame = NSRect(x: 80, y: zy - 2, width: sideW - 92, height: 22)
+            side.addSubview(sl)
+            zy -= 24
+        }
 
         let exportBtn = button("Xuất MP4 đã che…", #selector(exportClicked))
         exportBtn.frame = NSRect(x: 12, y: 100, width: sideW - 24, height: 36)
@@ -403,6 +507,33 @@ final class VideoEditorController: NSWindowController, NSWindowDelegate {
         guard container != nil, overlay != nil else { return }
         overlay.frame = container.bounds
         playerLayer.frame = overlay.videoRect
+    }
+
+    private func applyZoomTransform(at t: Double) {
+        guard container != nil, overlay != nil, playerLayer != nil else { return }
+        let identity = CATransform3DIdentity
+        guard let zoom = VideoZoom.active(overlay.annotations, at: t) else {
+            playerLayer.transform = identity
+            overlay.layer?.transform = identity
+            return
+        }
+        let crop = VideoZoom.cropRect(zoom, videoSize: videoSize, at: t)
+        guard crop.width > 4 else { return }
+        let vr = overlay.videoRect
+        let k = vr.width / (crop.width * overlay.viewScale)
+        let cropCenter = CGPoint(x: vr.minX + crop.midX * overlay.viewScale,
+                                 y: vr.minY + crop.midY * overlay.viewScale)
+        let center = CGPoint(x: container.bounds.midX, y: container.bounds.midY)
+        func transform(position: CGPoint) -> CATransform3D {
+            let tx = center.x - position.x - k * (cropCenter.x - position.x)
+            let ty = center.y - position.y - k * (cropCenter.y - position.y)
+            return CATransform3DConcat(CATransform3DMakeScale(k, k, 1),
+                                       CATransform3DMakeTranslation(tx, ty, 0))
+        }
+        playerLayer.transform = transform(position: playerLayer.position)
+        if let layer = overlay.layer {
+            layer.transform = transform(position: layer.position)
+        }
     }
 
     private func updateTimeUI(_ t: Double) {
@@ -441,6 +572,7 @@ final class VideoEditorController: NSWindowController, NSWindowDelegate {
         let t = sender.doubleValue
         overlay.currentTime = t
         overlay.needsDisplay = true
+        applyZoomTransform(at: t)
         updateTimeUI(t)
         player.seek(to: CMTime(seconds: t, preferredTimescale: 600),
                     toleranceBefore: CMTime(seconds: 0.1, preferredTimescale: 600),
@@ -457,6 +589,9 @@ final class VideoEditorController: NSWindowController, NSWindowDelegate {
     @objc private func fontChanged(_ sender: NSSlider) { overlay.fontSize = CGFloat(sender.doubleValue) }
     @objc private func blurChanged(_ sender: NSSlider) { overlay.blurLevel = CGFloat(sender.doubleValue) }
     @objc private func wholeChanged(_ sender: NSButton) { overlay.wholeVideo = sender.state == .on }
+    @objc private func zoomInChanged(_ sender: NSSlider) { overlay.zoomInSeconds = sender.doubleValue }
+    @objc private func zoomHoldChanged(_ sender: NSSlider) { overlay.zoomHoldSeconds = sender.doubleValue }
+    @objc private func zoomOutChanged(_ sender: NSSlider) { overlay.zoomOutSeconds = sender.doubleValue }
     @objc private func wmChanged(_ sender: NSButton) {
         Settings.watermarkEnabled = sender.state == .on
         overlay.needsDisplay = true
@@ -507,6 +642,7 @@ final class VideoEditorController: NSWindowController, NSWindowDelegate {
         case .blur: return "Blur che"
         case .text: return "Chữ: \(a.text)"
         case .step: return "Bước \(a.text)"
+        case .zoom: return "Zoom vùng"
         }
     }
 
