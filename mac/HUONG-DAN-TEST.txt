@@ -1,0 +1,42 @@
+VDH Snap — Mac 0.1-test
+Được phát triển bởi VINHDH - VNPT HCM
+
+CÀI / BUILD (1 lần, khoảng 1 phút)
+1. Giải nén file ZIP (bấm đúp file ZIP trên Desktop).
+2. Mở thư mục vừa giải nén, bấm chuột phải vào file build.command -> chọn Open (Mở).
+   Nếu macOS hỏi, bấm Open tiếp. Cửa sổ đen hiện quá trình build, chờ tới dòng
+   "=== XONG: VDH Snap.app đã sẵn sàng ===" rồi app tự mở.
+   Nếu báo BUILD LỖI: chụp cửa sổ đó hoặc gửi file build-log.txt trong cùng thư mục.
+3. Lần đầu chụp/quay, macOS hỏi quyền Ghi màn hình (Screen Recording): bấm Cho phép.
+   Nếu lỡ bấm Từ chối: trong app bấm nút "Cấp quyền Ghi màn hình", bật VDH Snap,
+   thoát app (Cmd+Q) rồi mở lại file VDH Snap.app trong thư mục.
+4. Muốn để app ngoài Desktop: kéo file VDH Snap.app ra Desktop hoặc thư mục Applications.
+
+TÍNH NĂNG BẢN MAC (đủ như Windows + dấu chìm)
+- Chụp toàn màn Ctrl+Shift+1, chụp vùng Ctrl+Shift+2, quay toàn màn Ctrl+Shift+3, quay vùng.
+- Chỉnh ảnh: Bút, Mũi tên, Khung, Highlight, Blur, Chữ; màu, độ dày, cỡ chữ, mức blur, Hoàn tác Cmd+Z.
+- Kính lúp theo chuột, Ctrl+cuộn chỉnh zoom kính lúp.
+- Tự mờ OCR (chạy trên máy): Họ tên, Ngày sinh, Địa chỉ, SĐT, CCCD, email, mã BN, thẻ BHYT.
+  Tích/bỏ từng vùng ở panel phải, hoặc bấm icon mắt trên ô blur để xem lại/che lại.
+  Copy/Lưu khi còn ô blur mở mắt sẽ hỏi trước.
+- COPY ẢNH (PNG), Lưu PNG.
+- Quay MP4 H.264 15 FPS, zoom theo chuột 2x, Highlight con trỏ + vòng click,
+  thanh dừng nổi không lọt vào khung quay. Xong: COPY FILE MP4 / Lưu MP4 / xuất GIF
+  (FPS 5/10/15, rộng 480/640/854, chọn giây bắt đầu, ước lượng dung lượng) / COPY FILE GIF.
+
+DẤU CHÌM VDH SNAP
+- Bật/tắt ở cửa sổ chính và trong cửa sổ chỉnh ảnh.
+- Độ mờ chỉnh 25-30% (mặc định 28%), kích thước 5-8% chiều rộng ảnh (mặc định 6,5%),
+  vị trí góc dưới bên phải. Áp cho ảnh chụp, MP4 và GIF.
+- "Xuất dấu chìm PNG nền trong suốt" ở cửa sổ chính: file dấu chìm cắt sát, nền trong suốt để ghép.
+- "Xuất lớp dấu chìm trong suốt" trong cửa sổ chỉnh ảnh: PNG trong suốt đúng kích thước ảnh,
+  phủ lên ảnh là khớp góc dưới phải.
+
+CHECKLIST TEST GỢI Ý
+[ ] Build xong, app mở, icon VDH hiện trên Dock
+[ ] Chụp toàn màn + chụp vùng, ảnh nét đúng vùng chọn
+[ ] Vẽ mũi tên/khung/blur/chữ, Hoàn tác, COPY ẢNH dán vào Zalo
+[ ] Tự mờ OCR trên ảnh HIS test (dữ liệu giả), icon mắt che/xem lại
+[ ] Dấu chìm: bật/tắt, kéo độ mờ 25% và 30%, kích thước 5% và 8%, xuất PNG trong suốt mở xem
+[ ] Quay MP4 10 giây, bật zoom theo chuột, dừng quay, mở xem MP4, copy file dán gửi
+[ ] Xuất GIF + COPY FILE GIF

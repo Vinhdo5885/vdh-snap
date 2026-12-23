@@ -1,0 +1,413 @@
+import AppKit
+import Carbon
+import UniformTypeIdentifiers
+
+// VDH Snap — bản Mac native 0.1-test
+// Chụp toàn màn/vùng, chỉnh ảnh, blur + OCR tự mờ, quay MP4, xuất GIF,
+// dấu chìm VDH Snap (bật/tắt, mờ 25–30%, rộng 5–8%, góc dưới phải,
+// xuất PNG nền trong suốt).
+
+final class RegionSelectorView: NSView {
+    var onSelect: ((CGRect?) -> Void)? // rect điểm, gốc trên-trái màn hình chính
+    private var start: CGPoint?
+    private var current: CGPoint?
+    override var acceptsFirstResponder: Bool { true }
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.black.withAlphaComponent(0.35).setFill()
+        bounds.fill()
+        if let s = start, let c = current {
+            let r = CGRect(x: min(s.x, c.x), y: min(s.y, c.y),
+                           width: abs(c.x - s.x), height: abs(c.y - s.y))
+            NSGraphicsContext.current?.compositingOperation = .clear
+            r.fill()
+            NSGraphicsContext.current?.compositingOperation = .sourceOver
+            NSColor.systemBlue.setStroke()
+            let path = NSBezierPath(rect: r)
+            path.lineWidth = 2
+            path.stroke()
+            let info = "\(Int(r.width)) × \(Int(r.height)) — thả chuột để chụp, Esc để hủy"
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.boldSystemFont(ofSize: 14),
+                .foregroundColor: NSColor.white,
+                .backgroundColor: NSColor.black.withAlphaComponent(0.7)
+            ]
+            (info as NSString).draw(at: CGPoint(x: r.minX, y: r.maxY + 8), withAttributes: attrs)
+        } else {
+            let info = "Kéo chuột chọn vùng — Esc để hủy"
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.boldSystemFont(ofSize: 16),
+                .foregroundColor: NSColor.white,
+                .backgroundColor: NSColor.black.withAlphaComponent(0.7)
+            ]
+            let size = (info as NSString).size(withAttributes: attrs)
+            (info as NSString).draw(at: CGPoint(x: bounds.midX - size.width / 2, y: bounds.midY),
+                                    withAttributes: attrs)
+        }
+    }
+    override func mouseDown(with event: NSEvent) {
+        start = convert(event.locationInWindow, from: nil)
+        current = start
+        needsDisplay = true
+    }
+    override func mouseDragged(with event: NSEvent) {
+        current = convert(event.locationInWindow, from: nil)
+        needsDisplay = true
+    }
+    override func mouseUp(with event: NSEvent) {
+        guard let s = start, let c = current else { onSelect?(nil); return }
+        let r = CGRect(x: min(s.x, c.x), y: min(s.y, c.y),
+                       width: abs(c.x - s.x), height: abs(c.y - s.y))
+        if r.width < 8 || r.height < 8 { onSelect?(nil); return }
+        // View gốc dưới-trái -> màn hình gốc trên-trái
+        let topLeft = CGRect(x: r.minX, y: bounds.height - r.maxY, width: r.width, height: r.height)
+        onSelect?(topLeft)
+    }
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53 { onSelect?(nil) } else { super.keyDown(with: event) }
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    static weak var shared: AppDelegate?
+    private var mainWindow: NSWindow!
+    private var editors: [EditorWindowController] = []
+    private var results: [RecordingResultController] = []
+    private let recorder = Recorder()
+    private var selectorWindow: NSWindow?
+    private var wmToggle: NSButton!
+    private var wmOpacitySlider: NSSlider!
+    private var wmOpacityValue: NSTextField!
+    private var wmSizeSlider: NSSlider!
+    private var wmSizeValue: NSTextField!
+    private var recordButton: NSButton!
+    private var statusLabel: NSTextField!
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        AppDelegate.shared = self
+        buildMenu()
+        buildMainWindow()
+        registerHotKeys()
+        recorder.onStateChange = { [weak self] recording in
+            self?.recordButton.title = recording ? "Dừng quay (Ctrl+Shift+3)" : "Quay toàn màn (Ctrl+Shift+3)"
+            self?.statusLabel.stringValue = recording
+                ? "Đang quay… thanh dừng nổi ở dưới màn hình (không lọt vào khung quay)."
+                : "Quay xong."
+        }
+        recorder.onFinish = { [weak self] url, frames, size, duration in
+            guard let self = self else { return }
+            let rc = RecordingResultController(mp4URL: url, frames: frames, size: size, duration: duration)
+            rc.onClose = { [weak self] c in self?.results.removeAll { $0 === c } }
+            self.results.append(rc)
+            rc.showWindow(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        mainWindow.makeKeyAndOrderFront(nil)
+        return true
+    }
+
+    private func buildMenu() {
+        let mainMenu = NSMenu()
+        let appItem = NSMenuItem()
+        mainMenu.addItem(appItem)
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "Giới thiệu VDH Snap", action: #selector(aboutClicked), keyEquivalent: "")
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Thoát VDH Snap", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appItem.submenu = appMenu
+        NSApp.mainMenu = mainMenu
+    }
+
+    @objc private func aboutClicked() {
+        let alert = NSAlert()
+        alert.messageText = "VDH Snap 0.1-test (Mac)"
+        alert.informativeText = "Chụp/quay màn hình, ghi chú, blur, tự mờ OCR, dấu chìm VDH Snap.\nĐược phát triển bởi VINHDH - VNPT HCM"
+        alert.runModal()
+    }
+
+    private func label(_ s: String, bold: Bool = false, size: CGFloat = 13) -> NSTextField {
+        let l = NSTextField(labelWithString: s)
+        l.font = bold ? NSFont.boldSystemFont(ofSize: size) : NSFont.systemFont(ofSize: size)
+        return l
+    }
+    private func button(_ title: String, _ action: Selector) -> NSButton {
+        let b = NSButton(title: title, target: self, action: action)
+        b.bezelStyle = .rounded
+        b.font = NSFont.systemFont(ofSize: 14)
+        return b
+    }
+
+    private func buildMainWindow() {
+        let W: CGFloat = 560, H: CGFloat = 640
+        mainWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: W, height: H),
+                              styleMask: [.titled, .closable, .miniaturizable],
+                              backing: .buffered, defer: false)
+        mainWindow.title = "VDH Snap — Mac 0.1-test"
+        mainWindow.isReleasedWhenClosed = false
+        let content = mainWindow.contentView!
+
+        let title = label("VDH Snap", bold: true, size: 26)
+        title.frame = NSRect(x: 24, y: H - 56, width: 300, height: 34)
+        content.addSubview(title)
+        let sub = label("Chụp màn hình · Quay video · Blur · Tự mờ OCR · Dấu chìm")
+        sub.textColor = .secondaryLabelColor
+        sub.frame = NSRect(x: 24, y: H - 82, width: 512, height: 20)
+        content.addSubview(sub)
+
+        var y = H - 140
+        let capFull = button("Chụp toàn màn hình  (Ctrl+Shift+1)", #selector(captureFullClicked))
+        capFull.frame = NSRect(x: 24, y: y, width: 512, height: 40)
+        content.addSubview(capFull)
+        y -= 52
+        let capRegion = button("Chụp vùng chọn  (Ctrl+Shift+2)", #selector(captureRegionClicked))
+        capRegion.frame = NSRect(x: 24, y: y, width: 512, height: 40)
+        content.addSubview(capRegion)
+        y -= 52
+        recordButton = button("Quay toàn màn  (Ctrl+Shift+3)", #selector(recordFullClicked))
+        recordButton.frame = NSRect(x: 24, y: y, width: 250, height: 40)
+        content.addSubview(recordButton)
+        let recordRegion = button("Quay vùng chọn", #selector(recordRegionClicked))
+        recordRegion.frame = NSRect(x: 286, y: y, width: 250, height: 40)
+        content.addSubview(recordRegion)
+        y -= 52
+        let openBtn = button("Mở ảnh có sẵn để chỉnh / đóng dấu chìm…", #selector(openImageClicked))
+        openBtn.frame = NSRect(x: 24, y: y, width: 512, height: 40)
+        content.addSubview(openBtn)
+
+        y -= 44
+        let wmTitle = label("Dấu chìm VDH Snap — góc dưới bên phải", bold: true, size: 15)
+        wmTitle.frame = NSRect(x: 24, y: y, width: 512, height: 22)
+        content.addSubview(wmTitle)
+        y -= 34
+        wmToggle = NSButton(checkboxWithTitle: "Bật dấu chìm (áp cho ảnh chụp, MP4, GIF)",
+                            target: self, action: #selector(wmChanged))
+        wmToggle.frame = NSRect(x: 24, y: y, width: 420, height: 24)
+        content.addSubview(wmToggle)
+        y -= 36
+        let opLabel = label("Độ mờ")
+        opLabel.frame = NSRect(x: 24, y: y, width: 70, height: 22)
+        content.addSubview(opLabel)
+        wmOpacitySlider = NSSlider(value: Settings.watermarkOpacity * 100, minValue: 25, maxValue: 30,
+                                   target: self, action: #selector(wmChanged))
+        wmOpacitySlider.isContinuous = true
+        wmOpacitySlider.frame = NSRect(x: 98, y: y - 2, width: 340, height: 26)
+        content.addSubview(wmOpacitySlider)
+        wmOpacityValue = label("")
+        wmOpacityValue.frame = NSRect(x: 448, y: y, width: 80, height: 22)
+        content.addSubview(wmOpacityValue)
+        y -= 36
+        let szLabel = label("Kích thước")
+        szLabel.frame = NSRect(x: 24, y: y, width: 84, height: 22)
+        content.addSubview(szLabel)
+        wmSizeSlider = NSSlider(value: Settings.watermarkSizePercent, minValue: 5, maxValue: 8,
+                                target: self, action: #selector(wmChanged))
+        wmSizeSlider.isContinuous = true
+        wmSizeSlider.frame = NSRect(x: 112, y: y - 2, width: 326, height: 26)
+        content.addSubview(wmSizeSlider)
+        wmSizeValue = label("")
+        wmSizeValue.frame = NSRect(x: 448, y: y, width: 88, height: 22)
+        content.addSubview(wmSizeValue)
+        y -= 30
+        let wmNote = label("Độ mờ 25–30% · Kích thước 5–8% chiều rộng ảnh")
+        wmNote.textColor = .secondaryLabelColor
+        wmNote.frame = NSRect(x: 24, y: y, width: 512, height: 20)
+        content.addSubview(wmNote)
+        y -= 48
+        let exportWm = button("Xuất dấu chìm PNG nền trong suốt…", #selector(exportWatermarkClicked))
+        exportWm.frame = NSRect(x: 24, y: y, width: 512, height: 38)
+        content.addSubview(exportWm)
+
+        y -= 52
+        let permBtn = button("Cấp quyền Ghi màn hình (Screen Recording)…", #selector(permissionClicked))
+        permBtn.frame = NSRect(x: 24, y: y, width: 512, height: 36)
+        content.addSubview(permBtn)
+
+        statusLabel = label("Lần đầu chụp/quay, macOS sẽ hỏi quyền Ghi màn hình — bấm Cho phép, rồi chụp lại.")
+        statusLabel.textColor = .secondaryLabelColor
+        statusLabel.lineBreakMode = .byWordWrapping
+        statusLabel.maximumNumberOfLines = 2
+        statusLabel.frame = NSRect(x: 24, y: 16, width: 512, height: 36)
+        content.addSubview(statusLabel)
+
+        syncWatermarkControls()
+        mainWindow.center()
+        mainWindow.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func syncWatermarkControls() {
+        wmToggle.state = Settings.watermarkEnabled ? .on : .off
+        wmOpacitySlider.doubleValue = Settings.watermarkOpacity * 100
+        wmSizeSlider.doubleValue = Settings.watermarkSizePercent
+        wmOpacityValue.stringValue = String(format: "%.0f%%", Settings.watermarkOpacity * 100)
+        wmSizeValue.stringValue = String(format: "%.1f%% rộng", Settings.watermarkSizePercent)
+    }
+    @objc private func wmChanged() {
+        Settings.watermarkEnabled = wmToggle.state == .on
+        Settings.watermarkOpacity = wmOpacitySlider.doubleValue / 100
+        Settings.watermarkSizePercent = wmSizeSlider.doubleValue
+        syncWatermarkControls()
+    }
+
+    @objc private func exportWatermarkClicked() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.png]
+        panel.nameFieldStringValue = "VDH-Snap-dau-chim-trong-suot.png"
+        panel.message = "PNG nền trong suốt, độ mờ theo thanh trượt, để ghép lên ảnh khác."
+        if panel.runModal() == .OK, let url = panel.url,
+           let data = Watermark.transparentPNGData() {
+            do {
+                try data.write(to: url)
+                statusLabel.stringValue = "Đã xuất dấu chìm PNG trong suốt: \(url.lastPathComponent)"
+            } catch {
+                statusLabel.stringValue = "Xuất lỗi: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    @objc private func permissionClicked() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+            NSWorkspace.shared.open(url)
+        }
+        statusLabel.stringValue = "Trong Cài đặt hệ thống → Quyền riêng tư & Bảo mật → Ghi màn hình: bật VDH Snap, rồi thoát và mở lại app."
+    }
+
+    // MARK: Chụp
+    @objc private func captureFullClicked() { capture(region: nil) }
+    @objc private func captureRegionClicked() {
+        selectRegion { [weak self] rect in
+            if let rect = rect { self?.capture(region: rect) }
+        }
+    }
+    @objc private func recordFullClicked() {
+        if recorder.isRecording { recorder.stop() } else { startRecording(region: nil) }
+    }
+    @objc private func recordRegionClicked() {
+        if recorder.isRecording { recorder.stop(); return }
+        selectRegion { [weak self] rect in
+            if let rect = rect { self?.startRecording(region: rect) }
+        }
+    }
+
+    private func startRecording(region: CGRect?) {
+        mainWindow.orderOut(nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            self?.recorder.start(region: region)
+        }
+    }
+
+    private func capture(region: CGRect?) {
+        mainWindow.orderOut(nil)
+        for e in editors { e.window?.orderOut(nil) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self = self else { return }
+            let display = CGMainDisplayID()
+            let shot: CGImage?
+            if let region = region {
+                shot = CGDisplayCreateImageForRect(display, region)
+            } else {
+                shot = CGDisplayCreateImage(display)
+            }
+            self.mainWindow.makeKeyAndOrderFront(nil)
+            for e in self.editors { e.window?.orderFront(nil) }
+            guard let cg = shot else {
+                self.statusLabel.stringValue = "Chụp không được — nhiều khả năng chưa cấp quyền Ghi màn hình. Bấm nút cấp quyền phía trên."
+                return
+            }
+            let size = CGSize(width: cg.width, height: cg.height)
+            let img = NSImage(cgImage: cg, size: size)
+            self.openEditor(image: img, size: size)
+        }
+    }
+
+    @objc private func openImageClicked() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.png, .jpeg, .heic, .tiff, .gif, .bmp]
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let url = panel.url, let img = NSImage(contentsOf: url) {
+            var size = img.size
+            if let rep = img.representations.first {
+                size = CGSize(width: rep.pixelsWide, height: rep.pixelsHigh)
+            }
+            img.size = size
+            openEditor(image: img, size: size)
+        }
+    }
+
+    private func openEditor(image: NSImage, size: CGSize) {
+        let editor = EditorWindowController(image: image, imageSize: size)
+        editor.onClose = { [weak self] e in self?.editors.removeAll { $0 === e } }
+        editors.append(editor)
+        editor.showWindow(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func selectRegion(completion: @escaping (CGRect?) -> Void) {
+        guard let screen = NSScreen.main else { completion(nil); return }
+        mainWindow.orderOut(nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            guard let self = self else { return }
+            let win = NSWindow(contentRect: screen.frame, styleMask: [.borderless],
+                               backing: .buffered, defer: false)
+            win.level = .screenSaver
+            win.isOpaque = false
+            win.backgroundColor = .clear
+            win.sharingType = .none
+            let view = RegionSelectorView(frame: NSRect(origin: .zero, size: screen.frame.size))
+            view.onSelect = { [weak self] rect in
+                self?.selectorWindow?.orderOut(nil)
+                self?.selectorWindow = nil
+                if rect == nil { self?.mainWindow.makeKeyAndOrderFront(nil) }
+                completion(rect)
+            }
+            win.contentView = view
+            self.selectorWindow = win
+            win.makeKeyAndOrderFront(nil)
+            win.makeFirstResponder(view)
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+
+    // MARK: Phím tắt toàn cục Ctrl+Shift+1/2/3
+    private func registerHotKeys() {
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),
+                                 eventKind: UInt32(kEventHotKeyPressed))
+        InstallEventHandler(GetApplicationEventTarget(), { _, event, _ -> OSStatus in
+            var hotKeyID = EventHotKeyID()
+            GetEventParameter(event, EventParamName(kEventParamDirectObject),
+                              EventParamType(typeEventHotKeyID), nil,
+                              MemoryLayout<EventHotKeyID>.size, nil, &hotKeyID)
+            DispatchQueue.main.async {
+                switch hotKeyID.id {
+                case 1: AppDelegate.shared?.capture(region: nil)
+                case 2: AppDelegate.shared?.captureRegionClicked()
+                case 3: AppDelegate.shared?.recordFullClicked()
+                default: break
+                }
+            }
+            return noErr
+        }, 1, &spec, nil, nil)
+
+        let signature: OSType = 0x5644_4853 // 'VDHS'
+        let keys: [(UInt32, UInt32)] = [
+            (1, UInt32(kVK_ANSI_1)),
+            (2, UInt32(kVK_ANSI_2)),
+            (3, UInt32(kVK_ANSI_3))
+        ]
+        for (id, code) in keys {
+            var ref: EventHotKeyRef?
+            RegisterEventHotKey(code, UInt32(controlKey | shiftKey),
+                                EventHotKeyID(signature: signature, id: id),
+                                GetApplicationEventTarget(), 0, &ref)
+        }
+    }
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.regular)
+app.run()

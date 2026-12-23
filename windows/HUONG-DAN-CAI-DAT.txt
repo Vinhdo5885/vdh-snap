@@ -1,0 +1,58 @@
+VDH SNAP 0.4-test — HƯỚNG DẪN CÀI VÀ DÙNG
+====================================================
+
+CÀI ĐẶT (không cần cài thêm phần mềm)
+-------------------------------------
+Bước 1. Bấm chuột phải file ZIP đã tải → chọn "Extract All..." (Giải nén tất cả) → Extract.
+Bước 2. Mở thư mục vừa giải nén, bấm đúp file VDHSnap.exe.
+Bước 3. Nếu Windows hiện "Windows protected your PC" (SmartScreen):
+        bấm "More info" → bấm "Run anyway". Đây là do app test chưa có chữ ký số.
+Yêu cầu: Windows 10/11. App dùng .NET Framework có sẵn trong Windows, app nhẹ, không cần cài thêm.
+
+CHỤP ẢNH
+--------
+- Ctrl+Shift+1: chụp toàn màn hình.
+- Ctrl+Shift+2: chụp vùng chọn (kéo chuột, Esc để hủy).
+- Chụp xong mở màn hình chỉnh ảnh:
+  * ✏️ Bút, ↗️ Mũi tên, ▭ Khung, 🖍️ Highlight (bút dạ quang), 🌫️ Blur che, 🔤 Ghi chú chữ.
+  * Chỉnh được: độ dày Bút / Mũi tên / Highlight, mức Blur, Cỡ chữ ghi chú, màu.
+  * 🔍 Kính lúp theo chuột: bật để soi phóng to chỗ con trỏ.
+  * Ctrl + cuộn chuột: zoom theo vị trí chuột. Phím + / - / 0: zoom / vừa màn hình.
+  * 📋 COPY ẢNH: copy ảnh, dán Ctrl+V vào Zalo/Word/Email.
+  * 💾 Lưu PNG: lưu file ảnh PNG.
+
+TỰ MỜ THÔNG TIN NHẠY CẢM (OCR)
+------------------------------
+Bước 1. Trong màn hình chỉnh ảnh, bấm "🔎 Tự mờ thông tin nhạy cảm (OCR)".
+Bước 2. App tự nhận diện: họ tên, ngày sinh, địa chỉ, số điện thoại, CCCD, email,
+        mã bệnh nhân/mã hồ sơ, số thẻ BHYT.
+        Vùng đề xuất hiện khung đỏ, danh sách bên phải.
+Bước 3. Bỏ tích vùng nào không muốn làm mờ, giữ tích vùng cần mờ.
+Bước 4. Bấm "🌫️ Áp dụng blur vùng đã tích", kiểm tra lại ảnh rồi mới Copy/Lưu.
+        Mỗi ô blur (cả blur tay) có icon mắt ở góc phải trên: mắt gạch chéo = đang che,
+        bấm để mở xem lại, bấm nữa để che lại. Copy/Lưu xuất đúng trạng thái đang che/hiện;
+        còn ô đang mở mắt app sẽ hỏi trước khi xuất.
+Lưu ý: OCR chạy ngay trên máy bằng Windows OCR, ảnh KHÔNG gửi lên mạng.
+       Nếu máy chưa có ngôn ngữ OCR: Cài đặt Windows → Thời gian & ngôn ngữ → Ngôn ngữ,
+       thêm Tiếng Việt hoặc English. OCR có thể sót, vẫn nên tự kiểm tra lại.
+
+QUAY VIDEO MP4 / GIF
+--------------------
+- Ctrl+Shift+3: quay toàn màn hình / dừng quay. Hoặc bấm nút trong app để quay vùng chọn.
+- Khi quay có thanh nhỏ góc phải trên: ⏹ DỪNG, bật/tắt 🔍 Zoom theo chuột (2x),
+  bật/tắt 🖍️ Highlight con trỏ. Ctrl+Shift+4: bật/tắt Zoom khi đang quay.
+- Quay xong hiện màn hình kết quả:
+  * 📋 COPY FILE MP4: copy file video, dán Ctrl+V để gửi.
+  * 💾 Lưu MP4 ra chỗ khác / 📂 Mở thư mục.
+  * 🎞 Xuất GIF: chọn từ giây → đến giây (tối đa 30 giây), FPS 5/10/15,
+    chiều rộng 480/640/854. App hiện ước lượng dung lượng trước khi xuất.
+    GIF càng dài, FPS càng cao, rộng càng lớn thì file càng nặng;
+    nên giữ dưới khoảng 15 MB để gửi Zalo/Email dễ.
+  * 📋 COPY FILE GIF: copy file GIF, dán Ctrl+V để gửi.
+- Video/GIF mặc định lưu trong thư mục Videos\VDH-Snap.
+
+LƯU Ý BẢN TEST 0.4
+------------------
+- Chưa có tiếng (mic/loa) trong video.
+- Quay tối đa khung hình 1920x1080, 15 FPS cho nhẹ máy.
+- GIF lấy từ tối đa 75 giây quay gần nhất, xuất tối đa 30 giây.
