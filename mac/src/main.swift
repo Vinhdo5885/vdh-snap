@@ -271,7 +271,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menu.addItem(mi)
         }
         addMenuItem("Chụp toàn màn hình (⌃⇧1)", #selector(captureFullClicked))
-        addMenuItem("Chụp vùng chọn (⌃⇧2)", #selector(captureRegionClicked))
+        addMenuItem("Chụp / Quay vùng chọn (⌃⇧2 · F13)", #selector(captureRegionClicked))
         menu.addItem(.separator())
         addMenuItem("Quay toàn màn hình (⌘⇧1)", #selector(recordFullClicked))
         addMenuItem("Quay vùng chọn (⌘⇧2)", #selector(recordRegionClicked))
@@ -513,6 +513,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 case 2: AppDelegate.shared?.captureRegionClicked()
                 case 3: AppDelegate.shared?.recordFullClicked()
                 case 4: AppDelegate.shared?.recordRegionClicked()
+                case 5, 6: AppDelegate.shared?.captureRegionClicked()
                 default: break
                 }
             }
@@ -524,7 +525,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             (1, UInt32(kVK_ANSI_1), UInt32(controlKey | shiftKey), "⌃⇧1"),
             (2, UInt32(kVK_ANSI_2), UInt32(controlKey | shiftKey), "⌃⇧2"),
             (3, UInt32(kVK_ANSI_1), UInt32(cmdKey | shiftKey), "⌘⇧1"),
-            (4, UInt32(kVK_ANSI_2), UInt32(cmdKey | shiftKey), "⌘⇧2")
+            (4, UInt32(kVK_ANSI_2), UInt32(cmdKey | shiftKey), "⌘⇧2"),
+            (5, UInt32(kVK_F13), 0, "F13"),
+            (6, UInt32(kVK_ANSI_3), UInt32(controlKey | shiftKey), "⌃⇧3")
         ]
         for (id, code, mods, name) in keys {
             var ref: EventHotKeyRef?

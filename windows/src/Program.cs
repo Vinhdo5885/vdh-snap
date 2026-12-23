@@ -1598,6 +1598,7 @@ namespace ChupQuay
             if (!RegisterHotKeySafe(2, Keys.D2)) failedKeys.Add("Ctrl+Shift+2");
             if (!RegisterHotKeySafe(3, Keys.D3)) failedKeys.Add("Ctrl+Shift+3");
             if (!RegisterHotKeySafe(4, Keys.D4)) failedKeys.Add("Ctrl+Shift+4");
+            try { Native.RegisterHotKey(Handle, 5, 0, (uint)Keys.PrintScreen); } catch { }
             if (failedKeys.Count > 0)
             {
                 _status.ForeColor = Color.DarkRed;
@@ -1627,6 +1628,7 @@ namespace ChupQuay
                 if (id == 1) CaptureFull();
                 else if (id == 2) CaptureRegion();
                 else if (id == 3) ToggleRecord();
+                else if (id == 5) CaptureOrRecord();
                 else if (id == 4 && _recorder != null && _recorder.IsRecording)
                 {
                     _recorder.ZoomFollow = !_recorder.ZoomFollow;
@@ -1689,6 +1691,32 @@ namespace ChupQuay
             {
                 _busyCapture = false;
                 Show();
+            }
+        }
+
+        // PrintScreen: keo vung xong popup chon Chup anh hay Quay video
+        private void CaptureOrRecord()
+        {
+            Bitmap cropped;
+            var region = SelectRegion(out cropped);
+            if (region == null || cropped == null) return;
+            using (var dlg = new Form
+            {
+                Text = "VDH Snap", Width = 360, Height = 150,
+                StartPosition = FormStartPosition.CenterScreen,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                MaximizeBox = false, MinimizeBox = false
+            })
+            {
+                var shot = new Button { Text = "📷 Chụp ảnh", Width = 150, Height = 56, Left = 16, Top = 32, Font = new Font("Segoe UI", 12, FontStyle.Bold) };
+                var rec = new Button { Text = "🎬 Quay video", Width = 150, Height = 56, Left = 182, Top = 32, Font = new Font("Segoe UI", 12, FontStyle.Bold) };
+                shot.Click += (s2, e2) => { dlg.DialogResult = DialogResult.OK; dlg.Close(); };
+                rec.Click += (s2, e2) => { dlg.DialogResult = DialogResult.Yes; dlg.Close(); };
+                dlg.Controls.Add(shot); dlg.Controls.Add(rec);
+                var choice = dlg.ShowDialog();
+                if (choice == DialogResult.OK) new EditorForm(cropped).Show();
+                else if (choice == DialogResult.Yes) { cropped.Dispose(); StartRecord(region.Value); }
+                else cropped.Dispose();
             }
         }
 
@@ -1795,7 +1823,7 @@ namespace ChupQuay
                 }
                 _exiting = true;
             }
-            for (int i = 1; i <= 4; i++) try { Native.UnregisterHotKey(Handle, i); } catch { }
+            for (int i = 1; i <= 5; i++) try { Native.UnregisterHotKey(Handle, i); } catch { }
             if (_tray != null) _tray.Visible = false;
             base.OnFormClosing(e);
         }
