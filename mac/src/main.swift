@@ -307,7 +307,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let display = CGMainDisplayID()
             let shot: CGImage?
             if let region = region {
-                shot = CGDisplayCreateImageForRect(display, region)
+                shot = CGDisplayCreateImage(display, rect: region)
             } else {
                 shot = CGDisplayCreateImage(display)
             }

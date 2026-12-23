@@ -160,7 +160,7 @@ final class Recorder: NSObject {
             captureRect = CGRect(x: zx, y: zy, width: zw, height: zh)
         }
 
-        guard let shot = CGDisplayCreateImageForRect(displayID, captureRect) else { return }
+        guard let shot = CGDisplayCreateImage(displayID, rect: captureRect) else { return }
         guard let frame = composeFrame(shot: shot, captureRect: captureRect,
                                        mouse: mouse, elapsed: elapsed) else { return }
 
