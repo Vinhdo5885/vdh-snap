@@ -126,7 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func aboutClicked() {
         let alert = NSAlert()
-        alert.messageText = "VDH Snap 0.4-test (Mac)"
+        alert.messageText = "VDH Snap 0.5-test (Mac)"
         alert.informativeText = "Chụp/quay màn hình, ghi chú, blur, tự mờ OCR, dấu chìm VDH Snap.\nĐược phát triển bởi VINHDH - VNPT HCM"
         alert.runModal()
     }
@@ -154,7 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mainWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: W * scale, height: H * scale),
                               styleMask: [.titled, .closable, .miniaturizable],
                               backing: .buffered, defer: false)
-        mainWindow.title = "VDH Snap — Mac 0.4-test"
+        mainWindow.title = "VDH Snap — Mac 0.5-test"
         mainWindow.isReleasedWhenClosed = false
         let container = NSView(frame: NSRect(x: 0, y: 0, width: W * scale, height: H * scale))
         container.scaleUnitSquare(to: NSSize(width: scale, height: scale))
@@ -310,7 +310,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func startRecording(region: CGRect?) {
         Task { @MainActor in
-            guard await ensurePermission() else { return }
+            guard await ensurePermission() else {
+                mainWindow.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+                return
+            }
             mainWindow.orderOut(nil)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
                 self?.recorder.start(region: region)
@@ -320,10 +324,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func ensurePermission() async -> Bool {
         if ScreenCapture.hasPermission { return true }
-        // Quyền có thể đã cấp nhưng macOS báo chưa cập nhật: thử chụp thật một vùng nhỏ
-        if await ScreenCapture.capture(region: CGRect(x: 0, y: 0, width: 8, height: 8)) != nil {
-            return true
-        }
         ScreenCapture.requestPermission()
         statusLabel.stringValue = "Chưa có quyền Ghi màn hình. Bấm Cho phép ở hộp thoại của macOS, hoặc bật VDH Snap trong Cài đặt hệ thống → Quyền riêng tư & Bảo mật → Ghi màn hình, rồi thoát và mở lại app."
         let alert = NSAlert()
@@ -336,12 +336,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func capture(region: CGRect?) {
-        mainWindow.orderOut(nil)
+        // Kiểm tra quyền khi cửa sổ chính còn hiện, tránh hộp thoại bị ẩn làm app như bị đơ
         Task { @MainActor in
             guard await ensurePermission() else {
                 mainWindow.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
                 return
             }
+            mainWindow.orderOut(nil)
             performCapture(region: region)
         }
     }
@@ -353,6 +355,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor in
                 let shot = await ScreenCapture.capture(region: region)
                 self.mainWindow.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
                 for e in self.editors { e.window?.orderFront(nil) }
                 guard let cg = shot else {
                     self.statusLabel.stringValue = "Chụp không được — kiểm tra quyền Ghi màn hình rồi thử lại."
