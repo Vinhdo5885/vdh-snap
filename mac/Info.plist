@@ -9,9 +9,9 @@
 	<key>CFBundleIdentifier</key>
 	<string>vn.vinhdh.vdhsnap</string>
 	<key>CFBundleVersion</key>
-	<string>0.3</string>
+	<string>0.4</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.3-test</string>
+	<string>0.4-test</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleExecutable</key>

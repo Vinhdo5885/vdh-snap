@@ -4,7 +4,7 @@ set -e
 cd "$(dirname "$0")"
 exec > >(tee build-log.txt) 2>&1
 
-echo "=== Build VDH Snap Mac 0.1-test ==="
+echo "=== Build VDH Snap Mac ==="
 if ! command -v swiftc >/dev/null 2>&1; then
   echo "Chưa có swiftc. Đang mở trình cài Command Line Tools của Apple..."
   xcode-select --install || true
@@ -35,6 +35,9 @@ done
 iconutil -c icns build/AppIcon.iconset -o "VDH Snap.app/Contents/Resources/AppIcon.icns"
 
 echo "--- Ký ad-hoc..."
-codesign --force --deep --sign - "VDH Snap.app"
+# Ký với định danh cố định để quyền Ghi màn hình không bị macOS coi là app mới sau mỗi bản build
+codesign --force --deep --sign - --identifier vn.vinhdh.vdhsnap \
+  --requirements '=designated => identifier "vn.vinhdh.vdhsnap"' "VDH Snap.app"
+codesign -d -r- "VDH Snap.app" || true
 echo "=== XONG: VDH Snap.app đã sẵn sàng ==="
 ls -la "VDH Snap.app/Contents/MacOS/"
