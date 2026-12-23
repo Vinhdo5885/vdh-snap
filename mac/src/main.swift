@@ -82,6 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var wmSizeValue: NSTextField!
     private var recordButton: NSButton!
     private var statusLabel: NSTextField!
+    private var hotKeyRefs: [EventHotKeyRef?] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppDelegate.shared = self
@@ -89,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         buildMainWindow()
         registerHotKeys()
         recorder.onStateChange = { [weak self] recording in
-            self?.recordButton.title = recording ? "Dừng quay (Ctrl+Shift+3)" : "Quay toàn màn (Ctrl+Shift+3)"
+            self?.recordButton.title = recording ? "Dừng quay (Ctrl+Option+3)" : "Quay toàn màn (Ctrl+Option+3)"
             self?.statusLabel.stringValue = recording
                 ? "Đang quay… thanh dừng nổi ở dưới màn hình (không lọt vào khung quay)."
                 : "Quay xong."
@@ -125,7 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func aboutClicked() {
         let alert = NSAlert()
-        alert.messageText = "VDH Snap 0.2-test (Mac)"
+        alert.messageText = "VDH Snap 0.3-test (Mac)"
         alert.informativeText = "Chụp/quay màn hình, ghi chú, blur, tự mờ OCR, dấu chìm VDH Snap.\nĐược phát triển bởi VINHDH - VNPT HCM"
         alert.runModal()
     }
@@ -147,7 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mainWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: W, height: H),
                               styleMask: [.titled, .closable, .miniaturizable],
                               backing: .buffered, defer: false)
-        mainWindow.title = "VDH Snap — Mac 0.2-test"
+        mainWindow.title = "VDH Snap — Mac 0.3-test"
         mainWindow.isReleasedWhenClosed = false
         let content = mainWindow.contentView!
 
@@ -160,15 +161,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         content.addSubview(sub)
 
         var y = H - 140
-        let capFull = button("Chụp toàn màn hình  (Ctrl+Shift+1)", #selector(captureFullClicked))
+        let capFull = button("Chụp toàn màn hình  (Ctrl+Option+1)", #selector(captureFullClicked))
         capFull.frame = NSRect(x: 24, y: y, width: 512, height: 40)
         content.addSubview(capFull)
         y -= 52
-        let capRegion = button("Chụp vùng chọn  (Ctrl+Shift+2)", #selector(captureRegionClicked))
+        let capRegion = button("Chụp vùng chọn  (Ctrl+Option+2)", #selector(captureRegionClicked))
         capRegion.frame = NSRect(x: 24, y: y, width: 512, height: 40)
         content.addSubview(capRegion)
         y -= 52
-        recordButton = button("Quay toàn màn  (Ctrl+Shift+3)", #selector(recordFullClicked))
+        recordButton = button("Quay toàn màn  (Ctrl+Option+3)", #selector(recordFullClicked))
         recordButton.frame = NSRect(x: 24, y: y, width: 250, height: 40)
         content.addSubview(recordButton)
         let recordRegion = button("Quay vùng chọn", #selector(recordRegionClicked))
@@ -299,33 +300,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func startRecording(region: CGRect?) {
+        guard ensurePermission() else { return }
         mainWindow.orderOut(nil)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             self?.recorder.start(region: region)
         }
     }
 
+    @discardableResult
+    private func ensurePermission() -> Bool {
+        if ScreenCapture.hasPermission { return true }
+        ScreenCapture.requestPermission()
+        statusLabel.stringValue = "Chưa có quyền Ghi màn hình. Bấm Cho phép ở hộp thoại của macOS, hoặc bật VDH Snap trong Cài đặt hệ thống → Quyền riêng tư & Bảo mật → Ghi màn hình, rồi thoát và mở lại app."
+        let alert = NSAlert()
+        alert.messageText = "VDH Snap cần quyền Ghi màn hình"
+        alert.informativeText = "Bấm Cho phép ở hộp thoại của macOS. Nếu không thấy hộp thoại: mở Cài đặt hệ thống → Quyền riêng tư & Bảo mật → Ghi màn hình, bật VDH Snap, rồi thoát và mở lại app."
+        alert.addButton(withTitle: "Mở Cài đặt hệ thống")
+        alert.addButton(withTitle: "Đóng")
+        if alert.runModal() == .alertFirstButtonReturn { permissionClicked() }
+        return false
+    }
+
     private func capture(region: CGRect?) {
+        guard ensurePermission() else { return }
         mainWindow.orderOut(nil)
         for e in editors { e.window?.orderOut(nil) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             guard let self = self else { return }
-            let display = CGMainDisplayID()
-            let shot: CGImage?
-            if let region = region {
-                shot = CGDisplayCreateImage(display, rect: region)
-            } else {
-                shot = CGDisplayCreateImage(display)
+            Task { @MainActor in
+                let shot = await ScreenCapture.capture(region: region)
+                self.mainWindow.makeKeyAndOrderFront(nil)
+                for e in self.editors { e.window?.orderFront(nil) }
+                guard let cg = shot else {
+                    self.statusLabel.stringValue = "Chụp không được — kiểm tra quyền Ghi màn hình rồi thử lại."
+                    return
+                }
+                let size = CGSize(width: cg.width, height: cg.height)
+                let img = NSImage(cgImage: cg, size: size)
+                self.openEditor(image: img, size: size)
             }
-            self.mainWindow.makeKeyAndOrderFront(nil)
-            for e in self.editors { e.window?.orderFront(nil) }
-            guard let cg = shot else {
-                self.statusLabel.stringValue = "Chụp không được — nhiều khả năng chưa cấp quyền Ghi màn hình. Bấm nút cấp quyền phía trên."
-                return
-            }
-            let size = CGSize(width: cg.width, height: cg.height)
-            let img = NSImage(cgImage: cg, size: size)
-            self.openEditor(image: img, size: size)
         }
     }
 
@@ -394,7 +407,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    // MARK: Phím tắt toàn cục Ctrl+Shift+1/2/3
+    // MARK: Phím tắt toàn cục Ctrl+Option+1/2/3
     private func registerHotKeys() {
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),
                                  eventKind: UInt32(kEventHotKeyPressed))
@@ -422,9 +435,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ]
         for (id, code) in keys {
             var ref: EventHotKeyRef?
-            RegisterEventHotKey(code, UInt32(controlKey | shiftKey),
+            let status = RegisterEventHotKey(code, UInt32(controlKey | optionKey),
                                 EventHotKeyID(signature: signature, id: id),
                                 GetApplicationEventTarget(), 0, &ref)
+            if status != noErr {
+                statusLabel.stringValue = "Phím tắt Ctrl+Option+\(id) bị ứng dụng khác chiếm, dùng nút bấm trên cửa sổ chính."
+            }
+            hotKeyRefs.append(ref)
         }
     }
 }

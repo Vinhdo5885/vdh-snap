@@ -52,7 +52,7 @@ final class VideoOverlayView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let r = videoRect
         NSGraphicsContext.saveGraphicsState()
-        let ctx = NSGraphicsContext.current!.cgContext
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         ctx.translateBy(x: r.origin.x, y: r.origin.y)
         ctx.scaleBy(x: viewScale, y: viewScale)
         // Dùng lại bộ vẽ của trình chỉnh ảnh (blur lấy khung hình hiện tại)

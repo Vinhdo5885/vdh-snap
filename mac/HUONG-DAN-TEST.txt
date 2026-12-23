@@ -13,7 +13,7 @@ CÀI / BUILD (1 lần, khoảng 1 phút)
 4. Muốn để app ngoài Desktop: kéo file VDH Snap.app ra Desktop hoặc thư mục Applications.
 
 TÍNH NĂNG BẢN MAC (đủ như Windows + dấu chìm)
-- Chụp toàn màn Ctrl+Shift+1, chụp vùng Ctrl+Shift+2, quay toàn màn Ctrl+Shift+3, quay vùng.
+- Chụp toàn màn Ctrl+Option+1, chụp vùng Ctrl+Option+2, quay toàn màn Ctrl+Option+3, quay vùng.
 - Chỉnh ảnh: Bút, Mũi tên, Khung, Highlight, Blur, Chữ; màu, độ dày, cỡ chữ, mức blur, Hoàn tác Cmd+Z.
 - Kính lúp theo chuột, Ctrl+cuộn chỉnh zoom kính lúp.
 - Tự mờ OCR (chạy trên máy): Họ tên, Ngày sinh, Địa chỉ, SĐT, CCCD, email, mã BN, thẻ BHYT.

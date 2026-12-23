@@ -29,6 +29,7 @@ final class Recorder: NSObject {
     private var timeLabel: NSTextField?
     private var zoomButton: NSButton?
     private var watermarkOverlay: CGImage?
+    private var captureInFlight = false
 
     private var displayID: CGDirectDisplayID { CGMainDisplayID() }
     private var displayBounds: CGRect { CGDisplayBounds(displayID) } // điểm, gốc trên-trái
@@ -160,7 +161,18 @@ final class Recorder: NSObject {
             captureRect = CGRect(x: zx, y: zy, width: zw, height: zh)
         }
 
-        guard let shot = CGDisplayCreateImage(displayID, rect: captureRect) else { return }
+        guard !captureInFlight else { return }
+        captureInFlight = true
+        Task { @MainActor [weak self] in
+            guard let self = self else { return }
+            let shot = await ScreenCapture.capture(region: captureRect)
+            self.captureInFlight = false
+            guard self.isRecording, let shot = shot else { return }
+            self.writeFrame(shot: shot, captureRect: captureRect, mouse: mouse, elapsed: elapsed)
+        }
+    }
+
+    private func writeFrame(shot: CGImage, captureRect: CGRect, mouse: CGPoint, elapsed: Double) {
         guard let frame = composeFrame(shot: shot, captureRect: captureRect,
                                        mouse: mouse, elapsed: elapsed) else { return }
 

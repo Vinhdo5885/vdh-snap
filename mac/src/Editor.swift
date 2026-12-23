@@ -83,7 +83,7 @@ final class EditorCanvas: NSView {
         let r = imageRect
         baseImage.draw(in: r)
         NSGraphicsContext.saveGraphicsState()
-        let ctx = NSGraphicsContext.current!.cgContext
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         ctx.translateBy(x: r.origin.x, y: r.origin.y)
         ctx.scaleBy(x: viewScale, y: viewScale)
         for a in annotations { drawAnnotation(a, editor: true) }
@@ -139,7 +139,7 @@ final class EditorCanvas: NSView {
         let circle = CGRect(x: m.x - radius, y: m.y - radius, width: radius * 2, height: radius * 2)
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(ovalIn: circle).addClip()
-        let ctx = NSGraphicsContext.current!.cgContext
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         ctx.translateBy(x: m.x, y: m.y)
         ctx.scaleBy(x: loupeZoom, y: loupeZoom)
         ctx.translateBy(x: -m.x, y: -m.y)
