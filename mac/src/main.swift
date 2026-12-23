@@ -90,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         buildMainWindow()
         registerHotKeys()
         recorder.onStateChange = { [weak self] recording in
-            self?.recordButton.title = recording ? "Dừng quay (⌃⌥3)" : "Quay toàn màn (⌃⌥3)"
+            self?.recordButton.title = recording ? "Dừng quay (⌘⇧3)" : "Quay toàn màn (⌘⇧3)"
             self?.statusLabel.stringValue = recording
                 ? "Đang quay… thanh dừng nổi ở dưới màn hình (không lọt vào khung quay)."
                 : "Quay xong."
@@ -165,15 +165,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         content.addSubview(sub)
 
         var y = H - 140
-        let capFull = button("Chụp toàn màn hình  (⌃⌥1)", #selector(captureFullClicked))
+        let capFull = button("Chụp toàn màn hình  (⌘⇧1)", #selector(captureFullClicked))
         capFull.frame = NSRect(x: 24, y: y, width: 512, height: 40)
         content.addSubview(capFull)
         y -= 52
-        let capRegion = button("Chụp vùng chọn  (⌃⌥2)", #selector(captureRegionClicked))
+        let capRegion = button("Chụp vùng chọn  (⌘⇧2)", #selector(captureRegionClicked))
         capRegion.frame = NSRect(x: 24, y: y, width: 512, height: 40)
         content.addSubview(capRegion)
         y -= 52
-        recordButton = button("Quay toàn màn  (⌃⌥3)", #selector(recordFullClicked))
+        recordButton = button("Quay toàn màn  (⌘⇧3)", #selector(recordFullClicked))
         recordButton.frame = NSRect(x: 24, y: y, width: 250, height: 40)
         content.addSubview(recordButton)
         let recordRegion = button("Quay vùng chọn", #selector(recordRegionClicked))
@@ -425,7 +425,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    // MARK: Phím tắt toàn cục ⌃⌥1/2/3
+    // MARK: Phím tắt toàn cục ⌘⇧1/2/3
     private func registerHotKeys() {
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),
                                  eventKind: UInt32(kEventHotKeyPressed))
@@ -453,11 +453,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ]
         for (id, code) in keys {
             var ref: EventHotKeyRef?
-            let status = RegisterEventHotKey(code, UInt32(controlKey | optionKey),
+            let status = RegisterEventHotKey(code, UInt32(cmdKey | shiftKey),
                                 EventHotKeyID(signature: signature, id: id),
                                 GetApplicationEventTarget(), 0, &ref)
             if status != noErr {
-                statusLabel.stringValue = "Phím tắt ⌃⌥\(id) bị ứng dụng khác chiếm, dùng nút bấm trên cửa sổ chính."
+                statusLabel.stringValue = "Phím tắt ⌘⇧\(id) bị ứng dụng khác chiếm, dùng nút bấm trên cửa sổ chính."
             }
             hotKeyRefs.append(ref)
         }
