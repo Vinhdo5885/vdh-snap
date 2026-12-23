@@ -90,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         buildMainWindow()
         registerHotKeys()
         recorder.onStateChange = { [weak self] recording in
-            self?.recordButton.title = recording ? "Dừng quay (Ctrl+Option+3)" : "Quay toàn màn (Ctrl+Option+3)"
+            self?.recordButton.title = recording ? "Dừng quay (⌃⌥3)" : "Quay toàn màn (⌃⌥3)"
             self?.statusLabel.stringValue = recording
                 ? "Đang quay… thanh dừng nổi ở dưới màn hình (không lọt vào khung quay)."
                 : "Quay xong."
@@ -145,12 +145,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func buildMainWindow() {
         let W: CGFloat = 560, H: CGFloat = 692
-        mainWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: W, height: H),
+        let scale: CGFloat = 0.75 // cửa sổ chính nhỏ lại 75%
+        mainWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: W * scale, height: H * scale),
                               styleMask: [.titled, .closable, .miniaturizable],
                               backing: .buffered, defer: false)
         mainWindow.title = "VDH Snap — Mac 0.3-test"
         mainWindow.isReleasedWhenClosed = false
-        let content = mainWindow.contentView!
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: W * scale, height: H * scale))
+        container.scaleUnitSquare(to: NSSize(width: scale, height: scale))
+        mainWindow.contentView = container
+        let content = container
 
         let title = label("VDH Snap", bold: true, size: 26)
         title.frame = NSRect(x: 24, y: H - 56, width: 300, height: 34)
@@ -161,15 +165,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         content.addSubview(sub)
 
         var y = H - 140
-        let capFull = button("Chụp toàn màn hình  (Ctrl+Option+1)", #selector(captureFullClicked))
+        let capFull = button("Chụp toàn màn hình  (⌃⌥1)", #selector(captureFullClicked))
         capFull.frame = NSRect(x: 24, y: y, width: 512, height: 40)
         content.addSubview(capFull)
         y -= 52
-        let capRegion = button("Chụp vùng chọn  (Ctrl+Option+2)", #selector(captureRegionClicked))
+        let capRegion = button("Chụp vùng chọn  (⌃⌥2)", #selector(captureRegionClicked))
         capRegion.frame = NSRect(x: 24, y: y, width: 512, height: 40)
         content.addSubview(capRegion)
         y -= 52
-        recordButton = button("Quay toàn màn  (Ctrl+Option+3)", #selector(recordFullClicked))
+        recordButton = button("Quay toàn màn  (⌃⌥3)", #selector(recordFullClicked))
         recordButton.frame = NSRect(x: 24, y: y, width: 250, height: 40)
         content.addSubview(recordButton)
         let recordRegion = button("Quay vùng chọn", #selector(recordRegionClicked))
@@ -407,7 +411,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    // MARK: Phím tắt toàn cục Ctrl+Option+1/2/3
+    // MARK: Phím tắt toàn cục ⌃⌥1/2/3
     private func registerHotKeys() {
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),
                                  eventKind: UInt32(kEventHotKeyPressed))
@@ -439,7 +443,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                 EventHotKeyID(signature: signature, id: id),
                                 GetApplicationEventTarget(), 0, &ref)
             if status != noErr {
-                statusLabel.stringValue = "Phím tắt Ctrl+Option+\(id) bị ứng dụng khác chiếm, dùng nút bấm trên cửa sổ chính."
+                statusLabel.stringValue = "Phím tắt ⌃⌥\(id) bị ứng dụng khác chiếm, dùng nút bấm trên cửa sổ chính."
             }
             hotKeyRefs.append(ref)
         }

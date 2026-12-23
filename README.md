@@ -3,8 +3,8 @@
 Bản **0.4-test**. WinForms .NET Framework 4.8 (có sẵn Windows 10/11), exe kèm icon VDH, không cần cài runtime.
 
 ## Tính năng
-- Chụp toàn màn hình / vùng chọn (Ctrl+Option+1/2), chỉnh ảnh: bút, mũi tên, khung, bút Highlight, Blur che, ghi chú chữ; chỉnh độ dày bút/mũi tên/highlight, mức blur, cỡ chữ, màu; hoàn tác.
-- Zoom theo chuột khi chỉnh ảnh (Ctrl+cuộn), kính lúp theo chuột.
+- Chụp toàn màn hình / vùng chọn (⌃⌥1/2), chỉnh ảnh: bút, mũi tên, khung, bút Highlight, Blur che, ghi chú chữ; chỉnh độ dày bút/mũi tên/highlight, mức blur, cỡ chữ, màu; hoàn tác.
+- Zoom theo chuột khi chỉnh ảnh (⌃ + cuộn), kính lúp theo chuột.
 - **OCR local** (Windows.Media.Ocr, không gửi ảnh lên mạng): đề xuất vùng họ tên/ngày sinh/địa chỉ (theo nhãn, cả OCR không dấu, giá trị ở dòng dưới, địa chỉ xuống dòng) và SĐT/CCCD/email/mã BN-hồ sơ/thẻ BHYT, bật/tắt từng vùng trước khi blur; copy/lưu khi còn đề xuất chưa áp dụng sẽ hỏi trước.
 - Quay MP4 H.264 bằng Media Foundation có sẵn của Windows (không kèm ffmpeg), 15 FPS, tối đa rộng 1920; zoom theo chuột 2x mượt, Highlight con trỏ + vòng click, thanh dừng nổi (loại khỏi khung quay bằng display affinity).
 - Xuất GIF từ đoạn quay (tối đa 30 giây, giữ 75 giây gần nhất), chọn FPS 5/10/15, rộng 480/640/854, hiện ước lượng dung lượng.

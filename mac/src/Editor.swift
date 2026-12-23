@@ -463,7 +463,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         undoBtn.frame = NSRect(x: 621, y: 58, width: 130, height: 28)
         top.addSubview(undoBtn)
 
-        let loupe = NSButton(checkboxWithTitle: "Kính lúp (Ctrl+cuộn chỉnh zoom)", target: self, action: #selector(loupeChanged(_:)))
+        let loupe = NSButton(checkboxWithTitle: "Kính lúp (⌃ + cuộn chỉnh zoom)", target: self, action: #selector(loupeChanged(_:)))
         loupe.state = .on
         loupe.frame = NSRect(x: 761, y: 60, width: 300, height: 24)
         top.addSubview(loupe)
