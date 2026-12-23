@@ -90,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         buildMainWindow()
         registerHotKeys()
         recorder.onStateChange = { [weak self] recording in
-            self?.recordButton.title = recording ? "Dừng quay (⌘⇧3)" : "Quay toàn màn (⌘⇧3)"
+            self?.recordButton.title = recording ? "Dừng quay (⌘⇧1)" : "Quay toàn màn (⌘⇧1)"
             self?.statusLabel.stringValue = recording
                 ? "Đang quay… thanh dừng nổi ở dưới màn hình (không lọt vào khung quay)."
                 : "Quay xong."
@@ -165,18 +165,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         content.addSubview(sub)
 
         var y = H - 140
-        let capFull = button("Chụp toàn màn hình  (⌘⇧1)", #selector(captureFullClicked))
+        let capFull = button("Chụp toàn màn hình  (⌃⇧1)", #selector(captureFullClicked))
         capFull.frame = NSRect(x: 24, y: y, width: 512, height: 40)
         content.addSubview(capFull)
         y -= 52
-        let capRegion = button("Chụp vùng chọn  (⌘⇧2)", #selector(captureRegionClicked))
+        let capRegion = button("Chụp vùng chọn  (⌃⇧2)", #selector(captureRegionClicked))
         capRegion.frame = NSRect(x: 24, y: y, width: 512, height: 40)
         content.addSubview(capRegion)
         y -= 52
-        recordButton = button("Quay toàn màn  (⌘⇧3)", #selector(recordFullClicked))
+        recordButton = button("Quay toàn màn  (⌘⇧1)", #selector(recordFullClicked))
         recordButton.frame = NSRect(x: 24, y: y, width: 250, height: 40)
         content.addSubview(recordButton)
-        let recordRegion = button("Quay vùng chọn", #selector(recordRegionClicked))
+        let recordRegion = button("Quay vùng chọn  (⌘⇧2)", #selector(recordRegionClicked))
         recordRegion.frame = NSRect(x: 286, y: y, width: 250, height: 40)
         content.addSubview(recordRegion)
         y -= 52
@@ -425,7 +425,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    // MARK: Phím tắt toàn cục ⌘⇧1/2/3
+    // MARK: Phím tắt toàn cục: ⌃⇧1/2 chụp, ⌘⇧1/2 quay
     private func registerHotKeys() {
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),
                                  eventKind: UInt32(kEventHotKeyPressed))
@@ -439,6 +439,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 case 1: AppDelegate.shared?.capture(region: nil)
                 case 2: AppDelegate.shared?.captureRegionClicked()
                 case 3: AppDelegate.shared?.recordFullClicked()
+                case 4: AppDelegate.shared?.recordRegionClicked()
                 default: break
                 }
             }
@@ -446,18 +447,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }, 1, &spec, nil, nil)
 
         let signature: OSType = 0x5644_4853 // 'VDHS'
-        let keys: [(UInt32, UInt32)] = [
-            (1, UInt32(kVK_ANSI_1)),
-            (2, UInt32(kVK_ANSI_2)),
-            (3, UInt32(kVK_ANSI_3))
+        let keys: [(UInt32, UInt32, UInt32, String)] = [
+            (1, UInt32(kVK_ANSI_1), UInt32(controlKey | shiftKey), "⌃⇧1"),
+            (2, UInt32(kVK_ANSI_2), UInt32(controlKey | shiftKey), "⌃⇧2"),
+            (3, UInt32(kVK_ANSI_1), UInt32(cmdKey | shiftKey), "⌘⇧1"),
+            (4, UInt32(kVK_ANSI_2), UInt32(cmdKey | shiftKey), "⌘⇧2")
         ]
-        for (id, code) in keys {
+        for (id, code, mods, name) in keys {
             var ref: EventHotKeyRef?
-            let status = RegisterEventHotKey(code, UInt32(cmdKey | shiftKey),
+            let status = RegisterEventHotKey(code, mods,
                                 EventHotKeyID(signature: signature, id: id),
                                 GetApplicationEventTarget(), 0, &ref)
             if status != noErr {
-                statusLabel.stringValue = "Phím tắt ⌘⇧\(id) bị ứng dụng khác chiếm, dùng nút bấm trên cửa sổ chính."
+                statusLabel.stringValue = "Phím tắt \(name) bị ứng dụng khác chiếm, dùng nút bấm trên cửa sổ chính."
             }
             hotKeyRefs.append(ref)
         }
