@@ -422,7 +422,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             view.onSelect = { [weak self] rect in
                 self?.selectorWindow?.orderOut(nil)
                 self?.selectorWindow = nil
-                if rect == nil { self?.mainWindow.makeKeyAndOrderFront(nil) }
+                // Hiện lại cửa sổ chính trước khi kiểm tra quyền/chụp,
+                // tránh hộp thoại quyền bị ẩn làm app như bị đơ
+                self?.mainWindow.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
                 completion(rect)
             }
             win.contentView = view
