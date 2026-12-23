@@ -20,6 +20,7 @@ final class VideoOverlayView: NSView {
     var zoomInSeconds: Double = 1
     var zoomHoldSeconds: Double = 2
     var zoomOutSeconds: Double = 1
+    var zoomLevel: Double = 2
     var frameImage: NSImage?
     var onChange: (() -> Void)?
     var onTextClick: ((CGPoint) -> Void)?
