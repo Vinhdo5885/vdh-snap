@@ -83,6 +83,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var recordButton: NSButton!
     private var statusLabel: NSTextField!
     private var hotKeyRefs: [EventHotKeyRef?] = []
+    private var hotKeyButtons: [Int: NSButton] = [:]
+    private var recordingHotKeyId: Int?
+    private var hotKeyMonitor: Any?
     private var statusItem: NSStatusItem?
     private var overlay: OverlayController?
 
@@ -152,7 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func buildMainWindow() {
-        let W: CGFloat = 560, H: CGFloat = 640
+        let W: CGFloat = 560, H: CGFloat = 840
         let scale: CGFloat = 0.75 // cửa sổ chính bằng 75% kích thước ban đầu
         mainWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: W * scale, height: H * scale),
                               styleMask: [.titled, .closable, .miniaturizable],
@@ -238,6 +241,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let exportWm = button("Xuất dấu chìm PNG nền trong suốt…", #selector(exportWatermarkClicked))
         exportWm.frame = NSRect(x: 24, y: y, width: 512, height: 38)
         content.addSubview(exportWm)
+
+        y -= 44
+        let hkTitle = label("Phím tắt — bấm vào nút rồi bấm tổ hợp phím mới", bold: true, size: 16)
+        hkTitle.frame = NSRect(x: 24, y: y, width: 512, height: 22)
+        content.addSubview(hkTitle)
+        for (id, name) in [(1, "Chụp toàn màn"), (2, "Chụp vùng"), (3, "Quay toàn màn"),
+                           (4, "Quay vùng"), (6, "Chụp/Quay (kéo vùng)")] {
+            y -= 40
+            let l = label(name)
+            l.frame = NSRect(x: 24, y: y + 4, width: 220, height: 22)
+            content.addSubview(l)
+            let b = NSButton(title: hotKeyName(id), target: self,
+                             action: #selector(recordHotKeyClicked(_:)))
+            b.bezelStyle = .rounded
+            b.tag = id
+            b.frame = NSRect(x: 256, y: y, width: 200, height: 32)
+            content.addSubview(b)
+            hotKeyButtons[id] = b
+        }
 
         y -= 52
         let permBtn = button("Cấp quyền Ghi màn hình (Screen Recording)…", #selector(permissionClicked))
@@ -498,8 +520,67 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func hotKeyDefault(_ id: Int) -> (UInt32, UInt32) {
+        switch id {
+        case 1: return (UInt32(kVK_ANSI_1), UInt32(controlKey | shiftKey))
+        case 2: return (UInt32(kVK_ANSI_2), UInt32(controlKey | shiftKey))
+        case 3: return (UInt32(kVK_ANSI_1), UInt32(cmdKey | shiftKey))
+        case 4: return (UInt32(kVK_ANSI_2), UInt32(cmdKey | shiftKey))
+        case 5: return (UInt32(kVK_F13), 0)
+        default: return (UInt32(kVK_ANSI_3), UInt32(controlKey | shiftKey))
+        }
+    }
+    private func hotKeyValue(_ id: Int) -> (UInt32, UInt32) {
+        let d = UserDefaults.standard
+        if d.object(forKey: "hk\(id)Code") != nil {
+            return (UInt32(d.integer(forKey: "hk\(id)Code")),
+                    UInt32(d.integer(forKey: "hk\(id)Mods")))
+        }
+        return hotKeyDefault(id)
+    }
+    private func hotKeyName(_ id: Int) -> String {
+        let (code, mods) = hotKeyValue(id)
+        var name = ""
+        if mods & UInt32(controlKey) != 0 { name += "⌃" }
+        if mods & UInt32(optionKey) != 0 { name += "⌥" }
+        if mods & UInt32(shiftKey) != 0 { name += "⇧" }
+        if mods & UInt32(cmdKey) != 0 { name += "⌘" }
+        let keyNames: [UInt32: String] = [
+            UInt32(kVK_ANSI_1): "1", UInt32(kVK_ANSI_2): "2", UInt32(kVK_ANSI_3): "3",
+            UInt32(kVK_ANSI_4): "4", UInt32(kVK_ANSI_5): "5", UInt32(kVK_F13): "F13",
+            UInt32(kVK_Space): "Space", UInt32(kVK_Return): "↩"
+        ]
+        return name + (keyNames[code] ?? "Phím \(code)")
+    }
+    @objc private func recordHotKeyClicked(_ sender: NSButton) {
+        recordingHotKeyId = sender.tag
+        sender.title = "Bấm tổ hợp phím…"
+        if let m = hotKeyMonitor { NSEvent.removeMonitor(m) }
+        hotKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self = self, let id = self.recordingHotKeyId else { return event }
+            var mods: UInt32 = 0
+            if event.modifierFlags.contains(.control) { mods |= UInt32(controlKey) }
+            if event.modifierFlags.contains(.option) { mods |= UInt32(optionKey) }
+            if event.modifierFlags.contains(.shift) { mods |= UInt32(shiftKey) }
+            if event.modifierFlags.contains(.command) { mods |= UInt32(cmdKey) }
+            let d = UserDefaults.standard
+            d.set(Int(event.keyCode), forKey: "hk\(id)Code")
+            d.set(Int(mods), forKey: "hk\(id)Mods")
+            self.recordingHotKeyId = nil
+            if let m = self.hotKeyMonitor { NSEvent.removeMonitor(m); self.hotKeyMonitor = nil }
+            self.registerHotKeys()
+            self.hotKeyButtons[id]?.title = self.hotKeyName(id)
+            return nil
+        }
+    }
+
     // MARK: Phím tắt toàn cục: ⌃⇧1/2 chụp, ⌘⇧1/2 quay
+    private var hotKeyHandlerInstalled = false
     private func registerHotKeys() {
+        for ref in hotKeyRefs { if let ref = ref { UnregisterEventHotKey(ref) } }
+        hotKeyRefs.removeAll()
+        if !hotKeyHandlerInstalled {
+        hotKeyHandlerInstalled = true
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),
                                  eventKind: UInt32(kEventHotKeyPressed))
         InstallEventHandler(GetApplicationEventTarget(), { _, event, _ -> OSStatus in
@@ -519,16 +600,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return noErr
         }, 1, &spec, nil, nil)
+        }
 
         let signature: OSType = 0x5644_4853 // 'VDHS'
-        let keys: [(UInt32, UInt32, UInt32, String)] = [
-            (1, UInt32(kVK_ANSI_1), UInt32(controlKey | shiftKey), "⌃⇧1"),
-            (2, UInt32(kVK_ANSI_2), UInt32(controlKey | shiftKey), "⌃⇧2"),
-            (3, UInt32(kVK_ANSI_1), UInt32(cmdKey | shiftKey), "⌘⇧1"),
-            (4, UInt32(kVK_ANSI_2), UInt32(cmdKey | shiftKey), "⌘⇧2"),
-            (5, UInt32(kVK_F13), 0, "F13"),
-            (6, UInt32(kVK_ANSI_3), UInt32(controlKey | shiftKey), "⌃⇧3")
-        ]
+        let keys: [(UInt32, UInt32, UInt32, String)] = [1, 2, 3, 4, 5, 6].map { id in
+            let (code, mods) = hotKeyValue(id)
+            return (UInt32(id), code, mods, hotKeyName(id))
+        }
         for (id, code, mods, name) in keys {
             var ref: EventHotKeyRef?
             let status = RegisterEventHotKey(code, mods,

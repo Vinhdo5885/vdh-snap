@@ -1553,11 +1553,86 @@ namespace ChupQuay
         private NotifyIcon _tray;
         private bool _busyCapture;
         private bool _exiting;
+        private int _recordingHotKey;
+        private readonly Dictionary<int, Button> _hotKeyButtons = new Dictionary<int, Button>();
+        private static string HotKeyFile
+        {
+            get
+            {
+                var dir = System.IO.Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VDHSnap");
+                System.IO.Directory.CreateDirectory(dir);
+                return System.IO.Path.Combine(dir, "hotkeys.txt");
+            }
+        }
+        private Dictionary<int, Keys> LoadHotKeys()
+        {
+            var map = new Dictionary<int, Keys>
+            {
+                { 1, Keys.Control | Keys.Shift | Keys.D1 },
+                { 2, Keys.Control | Keys.Shift | Keys.D2 },
+                { 3, Keys.Control | Keys.Shift | Keys.D3 },
+                { 4, Keys.Control | Keys.Shift | Keys.D4 },
+                { 5, Keys.PrintScreen }
+            };
+            try
+            {
+                foreach (var line in System.IO.File.ReadAllLines(HotKeyFile))
+                {
+                    var parts = line.Split('=');
+                    int id; int val;
+                    if (parts.Length == 2 && int.TryParse(parts[0], out id) && int.TryParse(parts[1], out val))
+                        map[id] = (Keys)val;
+                }
+            }
+            catch { }
+            return map;
+        }
+        private void SaveHotKey(int id, Keys combo)
+        {
+            var map = LoadHotKeys(); map[id] = combo;
+            var lines = new List<string>();
+            foreach (var kv in map) lines.Add(kv.Key + "=" + (int)kv.Value);
+            try { System.IO.File.WriteAllLines(HotKeyFile, lines.ToArray()); } catch { }
+        }
+        private string HotKeyName(int id)
+        {
+            return LoadHotKeys()[id].ToString().Replace(", ", "+");
+        }
+        private void RegisterAllHotKeys()
+        {
+            var map = LoadHotKeys();
+            foreach (var kv in map)
+            {
+                try { Native.UnregisterHotKey(Handle, kv.Key); } catch { }
+                uint mods = 0;
+                if ((kv.Value & Keys.Control) != 0) mods |= Native.MOD_CONTROL;
+                if ((kv.Value & Keys.Shift) != 0) mods |= Native.MOD_SHIFT;
+                if ((kv.Value & Keys.Alt) != 0) mods |= 0x0001;
+                var key = kv.Value & Keys.KeyCode;
+                try { Native.RegisterHotKey(Handle, kv.Key, mods, (uint)key); } catch { }
+            }
+        }
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (_recordingHotKey > 0 && e.KeyCode != Keys.ControlKey &&
+                e.KeyCode != Keys.ShiftKey && e.KeyCode != Keys.Menu)
+            {
+                var combo = e.KeyData;
+                SaveHotKey(_recordingHotKey, combo);
+                _hotKeyButtons[_recordingHotKey].Text = HotKeyName(_recordingHotKey);
+                _recordingHotKey = 0;
+                RegisterAllHotKeys();
+                e.Handled = true;
+                return;
+            }
+            base.OnKeyDown(e);
+        }
 
         public MainForm()
         {
-            Text = "VDH Snap 0.4-test"; Icon = Program.AppIcon;
-            Width = 460; Height = 560;
+            Text = "VDH Snap 0.7-test"; Icon = Program.AppIcon;
+            Width = 460; Height = 820; KeyPreview = true;
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
@@ -1581,6 +1656,22 @@ namespace ChupQuay
                 Text = "Phím tắt: Ctrl+Shift+1 chụp toàn màn • Ctrl+Shift+2 chụp vùng\nCtrl+Shift+3 quay/dừng quay • Ctrl+Shift+4 bật/tắt Zoom khi quay\n\nChụp xong: bút, mũi tên, khung, Highlight, Blur che,\nghi chú chữ, kính lúp theo chuột, Copy ảnh / Lưu PNG,\n🔎 tự mờ họ tên/ngày sinh/địa chỉ/SĐT/CCCD/email/mã BN/thẻ BHYT bằng OCR trên máy.\n\nQuay xong: Copy file MP4, xuất GIF (tối đa 30 giây),\nCopy file GIF để dán gửi.",
                 AutoSize = true, Margin = new Padding(2, 12, 0, 0), ForeColor = Color.FromArgb(60, 60, 60)
             });
+            layout.Controls.Add(new Label { Text = "Phím tắt — bấm nút rồi bấm tổ hợp phím mới", Font = new Font("Segoe UI", 11, FontStyle.Bold), AutoSize = true, Margin = new Padding(2, 14, 0, 4) });
+            foreach (var pair in new[] {
+                new KeyValuePair<int,string>(1, "Chụp toàn màn"),
+                new KeyValuePair<int,string>(2, "Chụp vùng"),
+                new KeyValuePair<int,string>(3, "Quay / dừng quay"),
+                new KeyValuePair<int,string>(5, "Chụp/Quay (PrintScreen)") })
+            {
+                int id = pair.Key;
+                var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+                row.Controls.Add(new Label { Text = pair.Value, Width = 190, AutoSize = false, Margin = new Padding(2, 8, 0, 0) });
+                var hb = new Button { Text = HotKeyName(id), Width = 180, Height = 32 };
+                hb.Click += (s2, e2) => { _recordingHotKey = id; hb.Text = "Bấm tổ hợp phím…"; Focus(); };
+                _hotKeyButtons[id] = hb;
+                row.Controls.Add(hb);
+                layout.Controls.Add(row);
+            }
             _status = new Label { Text = "", AutoSize = true, ForeColor = Color.DarkGreen, Margin = new Padding(2, 10, 0, 0) };
             layout.Controls.Add(_status);
 
@@ -1594,11 +1685,7 @@ namespace ChupQuay
             _tray.DoubleClick += (s, e) => { Show(); Activate(); };
 
             var failedKeys = new List<string>();
-            if (!RegisterHotKeySafe(1, Keys.D1)) failedKeys.Add("Ctrl+Shift+1");
-            if (!RegisterHotKeySafe(2, Keys.D2)) failedKeys.Add("Ctrl+Shift+2");
-            if (!RegisterHotKeySafe(3, Keys.D3)) failedKeys.Add("Ctrl+Shift+3");
-            if (!RegisterHotKeySafe(4, Keys.D4)) failedKeys.Add("Ctrl+Shift+4");
-            try { Native.RegisterHotKey(Handle, 5, 0, (uint)Keys.PrintScreen); } catch { }
+            RegisterAllHotKeys();
             if (failedKeys.Count > 0)
             {
                 _status.ForeColor = Color.DarkRed;
