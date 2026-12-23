@@ -220,7 +220,7 @@ namespace ChupQuay
         }
     }
     // ---------- Image editor ----------
-    internal enum Tool { Pen, Arrow, Rect, Highlight, Blur, Text, Pan }
+    internal enum Tool { Pen, Arrow, Rect, Highlight, Blur, Text, Step, Pan }
 
     internal sealed class EditorForm : Form
     {
@@ -257,6 +257,7 @@ namespace ChupQuay
             AddToolButton(bar, Tool.Highlight, "🖍️ Highlight");
             AddToolButton(bar, Tool.Blur, "🌫️ Blur che");
             AddToolButton(bar, Tool.Text, "🔤 Ghi chú");
+            AddToolButton(bar, Tool.Step, "① Bước 1-2-3");
             AddToolButton(bar, Tool.Pan, "✋ Di chuyển");
 
             bar.Controls.Add(MakeLabel("Màu:"));
@@ -450,6 +451,29 @@ namespace ChupQuay
             if (layer == null) return;
             _blurLayers.Add(layer);
             _undo.Push(layer);
+            _canvas.Invalidate();
+        }
+
+        private int _stepCount;
+        internal void ApplyStep(Point at)
+        {
+            PushUndo();
+            _stepCount++;
+            float r = Math.Max(14, FontSize * 0.72f);
+            using (var g = Graphics.FromImage(_image))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                var circle = new RectangleF(at.X - r, at.Y - r, r * 2, r * 2);
+                using (var brush = new SolidBrush(_color)) g.FillEllipse(brush, circle);
+                using (var pen = new Pen(Color.White, Math.Max(2, r * 0.12f))) g.DrawEllipse(pen, circle);
+                using (var font = new Font("Segoe UI", r * 1.05f, FontStyle.Bold, GraphicsUnit.Pixel))
+                using (var brush = new SolidBrush(Color.White))
+                {
+                    string text = _stepCount.ToString();
+                    var size = g.MeasureString(text, font);
+                    g.DrawString(text, font, brush, at.X - size.Width / 2, at.Y - size.Height / 2);
+                }
+            }
             _canvas.Invalidate();
         }
 
@@ -744,6 +768,12 @@ namespace ChupQuay
                 {
                     _dragging = false;
                     _editor.ApplyText(_lastImagePoint);
+                    return;
+                }
+                if (_editor.CurrentTool == Tool.Step)
+                {
+                    _dragging = false;
+                    _editor.ApplyStep(_lastImagePoint);
                     return;
                 }
                 if (_editor.CurrentTool == Tool.Pen || _editor.CurrentTool == Tool.Highlight)

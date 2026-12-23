@@ -2,7 +2,7 @@ import AppKit
 import UniformTypeIdentifiers
 
 enum ToolKind: Int {
-    case pen = 0, arrow, rect, highlight, blur, text
+    case pen = 0, arrow, rect, highlight, blur, text, step
 }
 
 struct Annotation {
@@ -16,6 +16,8 @@ struct Annotation {
     var blurLevel: CGFloat = 16
     var enabled: Bool = true // riêng blur: true = đang che, false = mở mắt xem lại
     var label: String = ""   // nhãn OCR nếu là vùng tự mờ
+    var startTime: Double = 0  // video: giây bắt đầu áp dụng
+    var endTime: Double = .greatestFiniteMagnitude // video: giây kết thúc
     var ocrText: String = ""
 }
 
@@ -219,6 +221,23 @@ final class EditorCanvas: NSView {
                                                withAttributes: attrs)
                 }
             }
+        case .step:
+            guard let p = a.points.first else { return }
+            let r = max(14, a.fontSize * 0.72)
+            let circle = CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)
+            a.color.setFill()
+            NSBezierPath(ovalIn: circle).fill()
+            NSColor.white.setStroke()
+            let ring = NSBezierPath(ovalIn: circle)
+            ring.lineWidth = max(2, r * 0.12)
+            ring.stroke()
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.systemFont(ofSize: r * 1.05, weight: .bold),
+                .foregroundColor: NSColor.white
+            ]
+            let ts = (a.text as NSString).size(withAttributes: attrs)
+            (a.text as NSString).draw(at: CGPoint(x: p.x - ts.width / 2, y: p.y - ts.height / 2),
+                                      withAttributes: attrs)
         case .text:
             guard let p = a.points.first, !a.text.isEmpty else { return }
             let shadow = NSShadow()
@@ -272,6 +291,17 @@ final class EditorCanvas: NSView {
             }
         }
         let ip = toImage(vp)
+        if tool == .step {
+            var a = Annotation(tool: .step)
+            a.points = [ip]
+            a.color = color
+            a.fontSize = fontSize
+            a.text = String(annotations.filter { $0.tool == .step }.count + 1)
+            annotations.append(a)
+            refresh()
+            onChange?()
+            return
+        }
         if tool == .text {
             onTextClick?(ip)
             return
@@ -298,7 +328,7 @@ final class EditorCanvas: NSView {
         case .rect, .blur:
             a.rect = CGRect(x: min(start.x, ip.x), y: min(start.y, ip.y),
                             width: abs(ip.x - start.x), height: abs(ip.y - start.y))
-        case .text:
+        case .text, .step:
             break
         }
         drawing = a
@@ -314,7 +344,7 @@ final class EditorCanvas: NSView {
         case .pen, .highlight: ok = a.points.count > 1
         case .arrow: ok = a.points.count >= 2 && hypot(a.points[1].x - a.points[0].x, a.points[1].y - a.points[0].y) > 4
         case .rect, .blur: ok = a.rect.width > 4 && a.rect.height > 4
-        case .text: ok = false
+        case .text, .step: ok = false
         }
         if ok {
             annotations.append(a)
@@ -417,10 +447,10 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         top.autoresizingMask = [.width, .minYMargin]
         content.addSubview(top)
 
-        let tools = NSSegmentedControl(labels: ["Bút", "Mũi tên", "Khung", "Highlight", "Blur", "Chữ"],
+        let tools = NSSegmentedControl(labels: ["Bút", "Mũi tên", "Khung", "Highlight", "Blur", "Chữ", "Bước 1-2-3"],
                                        trackingMode: .selectOne, target: self, action: #selector(toolChanged(_:)))
         tools.selectedSegment = 1
-        tools.frame = NSRect(x: 12, y: 58, width: 430, height: 28)
+        tools.frame = NSRect(x: 12, y: 58, width: 545, height: 28)
         top.addSubview(tools)
 
         let colorWell = NSColorWell(frame: NSRect(x: 452, y: 58, width: 44, height: 28))
@@ -430,12 +460,12 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         top.addSubview(colorWell)
 
         let undoBtn = button("Hoàn tác (⌘Z)", #selector(undoClicked))
-        undoBtn.frame = NSRect(x: 506, y: 58, width: 130, height: 28)
+        undoBtn.frame = NSRect(x: 621, y: 58, width: 130, height: 28)
         top.addSubview(undoBtn)
 
         let loupe = NSButton(checkboxWithTitle: "Kính lúp (Ctrl+cuộn chỉnh zoom)", target: self, action: #selector(loupeChanged(_:)))
         loupe.state = .on
-        loupe.frame = NSRect(x: 646, y: 60, width: 280, height: 24)
+        loupe.frame = NSRect(x: 761, y: 60, width: 300, height: 24)
         top.addSubview(loupe)
 
         // Hàng 2: thanh trượt + nút xuất

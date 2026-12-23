@@ -297,6 +297,7 @@ final class Recorder: NSObject {
 // MARK: - Cửa sổ kết quả quay: Copy/Lưu MP4, xuất GIF
 final class RecordingResultController: NSWindowController, NSWindowDelegate {
     var onClose: ((RecordingResultController) -> Void)?
+    var onEditVideo: ((URL) -> Void)?
     private let mp4URL: URL
     private let frames: [(time: Double, jpeg: Data)]
     private let duration: Double
@@ -311,7 +312,7 @@ final class RecordingResultController: NSWindowController, NSWindowDelegate {
         self.mp4URL = mp4URL
         self.frames = frames
         self.duration = duration
-        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 380),
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 432),
                            styleMask: [.titled, .closable], backing: .buffered, defer: false)
         win.title = "VDH Snap — Đoạn quay xong"
         super.init(window: win)
@@ -340,18 +341,22 @@ final class RecordingResultController: NSWindowController, NSWindowDelegate {
         let info = label(String(format: "MP4: %.0f giây, %d×%d, %.1f MB",
                                 duration, Int(size.width), Int(size.height), sizeMB / 1_000_000))
         info.font = NSFont.boldSystemFont(ofSize: 14)
-        info.frame = NSRect(x: 20, y: 332, width: 520, height: 22)
+        info.frame = NSRect(x: 20, y: 384, width: 520, height: 22)
         content.addSubview(info)
 
         let copyMp4 = button("COPY FILE MP4", #selector(copyMp4Clicked))
-        copyMp4.frame = NSRect(x: 20, y: 292, width: 160, height: 32)
+        copyMp4.frame = NSRect(x: 20, y: 344, width: 160, height: 32)
         content.addSubview(copyMp4)
         let saveMp4 = button("Lưu MP4…", #selector(saveMp4Clicked))
-        saveMp4.frame = NSRect(x: 192, y: 292, width: 130, height: 32)
+        saveMp4.frame = NSRect(x: 192, y: 344, width: 130, height: 32)
         content.addSubview(saveMp4)
         let openBtn = button("Mở xem", #selector(openClicked))
-        openBtn.frame = NSRect(x: 334, y: 292, width: 100, height: 32)
+        openBtn.frame = NSRect(x: 334, y: 344, width: 100, height: 32)
         content.addSubview(openBtn)
+
+        let editBtn = button("Chỉnh sửa video / Blur (timeline, ghi chú, mũi tên…)", #selector(editVideoClicked))
+        editBtn.frame = NSRect(x: 20, y: 296, width: 520, height: 36)
+        content.addSubview(editBtn)
 
         let gifTitle = label("Xuất GIF từ đoạn quay (tối đa 30 giây, giữ 75 giây gần nhất)")
         gifTitle.font = NSFont.boldSystemFont(ofSize: 13)
@@ -485,6 +490,7 @@ final class RecordingResultController: NSWindowController, NSWindowDelegate {
         }
     }
     @objc private func openClicked() { NSWorkspace.shared.open(mp4URL) }
+    @objc private func editVideoClicked() { onEditVideo?(mp4URL) }
 
     @objc private func exportGifClicked() {
         let panel = NSSavePanel()

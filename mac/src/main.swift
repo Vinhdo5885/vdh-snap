@@ -72,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var mainWindow: NSWindow!
     private var editors: [EditorWindowController] = []
     private var results: [RecordingResultController] = []
+    private var videoEditors: [VideoEditorController] = []
     private let recorder = Recorder()
     private var selectorWindow: NSWindow?
     private var wmToggle: NSButton!
@@ -97,6 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self = self else { return }
             let rc = RecordingResultController(mp4URL: url, frames: frames, size: size, duration: duration)
             rc.onClose = { [weak self] c in self?.results.removeAll { $0 === c } }
+            rc.onEditVideo = { [weak self] url in self?.openVideoEditor(url: url) }
             self.results.append(rc)
             rc.showWindow(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -123,7 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func aboutClicked() {
         let alert = NSAlert()
-        alert.messageText = "VDH Snap 0.1-test (Mac)"
+        alert.messageText = "VDH Snap 0.2-test (Mac)"
         alert.informativeText = "Chụp/quay màn hình, ghi chú, blur, tự mờ OCR, dấu chìm VDH Snap.\nĐược phát triển bởi VINHDH - VNPT HCM"
         alert.runModal()
     }
@@ -141,11 +143,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func buildMainWindow() {
-        let W: CGFloat = 560, H: CGFloat = 640
+        let W: CGFloat = 560, H: CGFloat = 692
         mainWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: W, height: H),
                               styleMask: [.titled, .closable, .miniaturizable],
                               backing: .buffered, defer: false)
-        mainWindow.title = "VDH Snap — Mac 0.1-test"
+        mainWindow.title = "VDH Snap — Mac 0.2-test"
         mainWindow.isReleasedWhenClosed = false
         let content = mainWindow.contentView!
 
@@ -176,6 +178,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let openBtn = button("Mở ảnh có sẵn để chỉnh / đóng dấu chìm…", #selector(openImageClicked))
         openBtn.frame = NSRect(x: 24, y: y, width: 512, height: 40)
         content.addSubview(openBtn)
+        y -= 52
+        let openVideoBtn = button("Mở video để chỉnh sửa / blur…", #selector(openVideoClicked))
+        openVideoBtn.frame = NSRect(x: 24, y: y, width: 512, height: 40)
+        content.addSubview(openVideoBtn)
 
         y -= 44
         let wmTitle = label("Dấu chìm VDH Snap — góc dưới bên phải", bold: true, size: 15)
@@ -335,6 +341,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             img.size = size
             openEditor(image: img, size: size)
         }
+    }
+
+    @objc private func openVideoClicked() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.mpeg4Movie, .quickTimeMovie, .movie]
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let url = panel.url {
+            openVideoEditor(url: url)
+        }
+    }
+
+    private func openVideoEditor(url: URL) {
+        let editor = VideoEditorController(url: url)
+        editor.onClose = { [weak self] e in self?.videoEditors.removeAll { $0 === e } }
+        videoEditors.append(editor)
+        editor.showWindow(nil)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     private func openEditor(image: NSImage, size: CGSize) {
