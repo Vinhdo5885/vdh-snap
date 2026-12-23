@@ -83,11 +83,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var recordButton: NSButton!
     private var statusLabel: NSTextField!
     private var hotKeyRefs: [EventHotKeyRef?] = []
+    private var statusItem: NSStatusItem?
+    private var overlay: OverlayController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppDelegate.shared = self
         buildMenu()
         buildMainWindow()
+        buildStatusItem()
         registerHotKeys()
         recorder.onStateChange = { [weak self] recording in
             self?.recordButton.title = recording ? "Dừng quay (⌘⇧1)" : "Quay toàn màn (⌘⇧1)"
@@ -126,7 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func aboutClicked() {
         let alert = NSAlert()
-        alert.messageText = "VDH Snap 0.5-test (Mac)"
+        alert.messageText = "VDH Snap 0.6-test (Mac)"
         alert.informativeText = "Chụp/quay màn hình, ghi chú, blur, tự mờ OCR, dấu chìm VDH Snap.\nĐược phát triển bởi VINHDH - VNPT HCM"
         alert.runModal()
     }
@@ -154,7 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mainWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: W * scale, height: H * scale),
                               styleMask: [.titled, .closable, .miniaturizable],
                               backing: .buffered, defer: false)
-        mainWindow.title = "VDH Snap — Mac 0.5-test"
+        mainWindow.title = "VDH Snap — Mac 0.6-test"
         mainWindow.isReleasedWhenClosed = false
         let container = NSView(frame: NSRect(x: 0, y: 0, width: W * scale, height: H * scale))
         container.scaleUnitSquare(to: NSSize(width: scale, height: scale))
@@ -250,6 +253,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         syncWatermarkControls()
         mainWindow.center()
+        // Kiểu Sleekshot: app nằm trên thanh menu, cửa sổ chính là Cài đặt
+        statusLabel.stringValue = "VDH Snap ở thanh menu phía trên. ⌃⇧1 chụp toàn màn · ⌃⇧2 chụp vùng · ⌘⇧1 quay toàn màn · ⌘⇧2 quay vùng."
+    }
+
+    private func buildStatusItem() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        if let btn = item.button {
+            btn.image = NSImage(systemSymbolName: "camera.viewfinder",
+                                accessibilityDescription: "VDH Snap")
+            btn.toolTip = "VDH Snap"
+        }
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Chụp toàn màn hình (⌃⇧1)", action: #selector(captureFullClicked), keyEquivalent: "")
+        menu.addItem(withTitle: "Chụp vùng chọn (⌃⇧2)", action: #selector(captureRegionClicked), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quay toàn màn hình (⌘⇧1)", action: #selector(recordFullClicked), keyEquivalent: "")
+        menu.addItem(withTitle: "Quay vùng chọn (⌘⇧2)", action: #selector(recordRegionClicked), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Mở ảnh có sẵn…", action: #selector(openImageClicked), keyEquivalent: "")
+        menu.addItem(withTitle: "Mở video chỉnh sửa / blur…", action: #selector(openVideoClicked), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Cài đặt VDH Snap…", action: #selector(settingsClicked), keyEquivalent: ",")
+        menu.addItem(withTitle: "Giới thiệu VDH Snap", action: #selector(aboutClicked), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Thoát VDH Snap", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        item.menu = menu
+        statusItem = item
+    }
+
+    @objc private func settingsClicked() {
         mainWindow.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -292,10 +325,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // MARK: Chụp
-    @objc private func captureFullClicked() { capture(region: nil) }
-    @objc private func captureRegionClicked() {
-        selectRegion { [weak self] rect in
-            if let rect = rect { self?.capture(region: rect) }
+    @objc private func captureFullClicked() { startOverlay(preselectFull: true) }
+    @objc private func captureRegionClicked() { startOverlay(preselectFull: false) }
+
+    private func startOverlay(preselectFull: Bool) {
+        Task { @MainActor in
+            guard await ensurePermission() else {
+                mainWindow.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+                return
+            }
+            mainWindow.orderOut(nil)
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard let screen = NSScreen.main,
+                  let frozen = await ScreenCapture.capture(region: nil) else {
+                mainWindow.makeKeyAndOrderFront(nil)
+                statusLabel.stringValue = "Chụp không được — kiểm tra quyền Ghi màn hình rồi thử lại."
+                return
+            }
+            let ov = OverlayController(frozen: frozen, screenFrame: screen.frame)
+            ov.onClose = { [weak self] in self?.overlay = nil }
+            ov.onRecord = { [weak self] rect in self?.startRecording(region: rect) }
+            overlay = ov
+            ov.show(preselectFull: preselectFull)
         }
     }
     @objc private func recordFullClicked() {
