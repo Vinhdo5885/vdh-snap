@@ -131,21 +131,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.runModal()
     }
 
-    private func label(_ s: String, bold: Bool = false, size: CGFloat = 18) -> NSTextField {
+    private func label(_ s: String, bold: Bool = false, size: CGFloat = 14) -> NSTextField {
         let l = NSTextField(labelWithString: s)
         l.font = bold ? NSFont.boldSystemFont(ofSize: size) : NSFont.systemFont(ofSize: size)
         return l
     }
-    private func button(_ title: String, _ action: Selector) -> NSButton {
+    private func button(_ title: String, _ action: Selector, icon: String? = nil) -> NSButton {
         let b = NSButton(title: title, target: self, action: action)
         b.bezelStyle = .rounded
-        b.font = NSFont.systemFont(ofSize: 20)
+        b.font = NSFont.systemFont(ofSize: 15)
+        if let icon = icon,
+           let img = NSImage(systemSymbolName: icon, accessibilityDescription: title) {
+            b.image = img
+            b.imagePosition = .imageLeading
+        }
         return b
     }
 
     private func buildMainWindow() {
-        let W: CGFloat = 560, H: CGFloat = 692
-        let scale: CGFloat = 0.5 // cửa sổ chính nhỏ lại 50%, chữ phóng bù để vẫn đọc được
+        let W: CGFloat = 560, H: CGFloat = 640
+        let scale: CGFloat = 0.75 // cửa sổ chính bằng 75% kích thước ban đầu
         mainWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: W * scale, height: H * scale),
                               styleMask: [.titled, .closable, .miniaturizable],
                               backing: .buffered, defer: false)
@@ -156,7 +161,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mainWindow.contentView = container
         let content = container
 
-        let title = label("VDH Snap", bold: true, size: 34)
+        let title = label("VDH Snap", bold: true, size: 26)
         title.frame = NSRect(x: 24, y: H - 56, width: 300, height: 34)
         content.addSubview(title)
         let sub = label("Chụp màn hình · Quay video · Blur · Tự mờ OCR · Dấu chìm")
@@ -165,21 +170,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         content.addSubview(sub)
 
         var y = H - 140
-        let capFull = button("Chụp toàn màn hình  (⌃⇧1)", #selector(captureFullClicked))
-        capFull.frame = NSRect(x: 24, y: y, width: 512, height: 40)
+        // 2 hàng × 2 cột: hàng chụp, hàng quay
+        let capFull = button("Chụp toàn màn (⌃⇧1)", #selector(captureFullClicked), icon: "camera.fill")
+        capFull.frame = NSRect(x: 24, y: y, width: 250, height: 48)
         content.addSubview(capFull)
-        y -= 52
-        let capRegion = button("Chụp vùng chọn  (⌃⇧2)", #selector(captureRegionClicked))
-        capRegion.frame = NSRect(x: 24, y: y, width: 512, height: 40)
+        let capRegion = button("Chụp vùng (⌃⇧2)", #selector(captureRegionClicked), icon: "camera.viewfinder")
+        capRegion.frame = NSRect(x: 286, y: y, width: 250, height: 48)
         content.addSubview(capRegion)
-        y -= 52
-        recordButton = button("Quay toàn màn  (⌘⇧1)", #selector(recordFullClicked))
-        recordButton.frame = NSRect(x: 24, y: y, width: 250, height: 40)
+        y -= 60
+        recordButton = button("Quay toàn màn (⌘⇧1)", #selector(recordFullClicked), icon: "record.circle.fill")
+        recordButton.frame = NSRect(x: 24, y: y, width: 250, height: 48)
         content.addSubview(recordButton)
-        let recordRegion = button("Quay vùng chọn  (⌘⇧2)", #selector(recordRegionClicked))
-        recordRegion.frame = NSRect(x: 286, y: y, width: 250, height: 40)
+        let recordRegion = button("Quay vùng (⌘⇧2)", #selector(recordRegionClicked), icon: "video.fill")
+        recordRegion.frame = NSRect(x: 286, y: y, width: 250, height: 48)
         content.addSubview(recordRegion)
-        y -= 52
+        y -= 60
         let openBtn = button("Mở ảnh có sẵn để chỉnh / đóng dấu chìm…", #selector(openImageClicked))
         openBtn.frame = NSRect(x: 24, y: y, width: 512, height: 40)
         content.addSubview(openBtn)
@@ -189,7 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         content.addSubview(openVideoBtn)
 
         y -= 44
-        let wmTitle = label("Dấu chìm VDH Snap — góc dưới bên phải", bold: true, size: 20)
+        let wmTitle = label("Dấu chìm VDH Snap — góc dưới bên phải", bold: true, size: 16)
         wmTitle.frame = NSRect(x: 24, y: y, width: 512, height: 22)
         content.addSubview(wmTitle)
         y -= 34
