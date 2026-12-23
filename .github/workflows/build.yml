@@ -1,0 +1,62 @@
+name: Build VDH Snap
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-mac:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build VDH Snap.app
+        run: |
+          cd mac
+          base64 -D -i app.png.b64 -o app.png
+          chmod +x build.sh
+          ./build.sh
+          ditto -c -k --keepParent "VDH Snap.app" ../VDH-Snap-Mac.zip
+          ls -la ../VDH-Snap-Mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: VDH-Snap-Mac.zip
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build VDHSnap.exe
+        shell: pwsh
+        run: |
+          [IO.File]::WriteAllBytes("windows/src/app.ico", [Convert]::FromBase64String((Get-Content windows/src/app.ico.b64 -Raw)))
+          [IO.File]::WriteAllBytes("windows/src/app.png", [Convert]::FromBase64String((Get-Content windows/src/app.png.b64 -Raw)))
+          dotnet build windows/src/VDHSnap.csproj -c Release
+          New-Item -ItemType Directory -Force dist-windows | Out-Null
+          Copy-Item windows/src/bin/Release/net48/VDHSnap.exe dist-windows/
+          Copy-Item windows/HUONG-DAN-CAI-DAT.txt dist-windows/
+          Compress-Archive -Path dist-windows/* -DestinationPath VDH-Snap-Windows.zip -Force
+          Get-Item VDH-Snap-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: VDH-Snap-Windows.zip
+
+  release:
+    needs: [build-mac, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Publish Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la artifacts
+          gh release create v0.4-windows-0.1-mac artifacts/VDH-Snap-Windows.zip artifacts/VDH-Snap-Mac.zip --repo ${{ github.repository }} --title "VDH Snap Windows 0.4-test + Mac 0.1-test" --notes "VDH Snap: ban Windows 0.4-test (VDH-Snap-Windows.zip) va ban Mac 0.1-test (VDH-Snap-Mac.zip). Mac: tai ZIP, giai nen, mo VDH Snap.app; lan dau macOS chan thi vao Cai dat he thong > Quyen rieng tu & Bao mat > Mo van (Open Anyway); cap quyen Ghi man hinh khi app hoi." || gh release upload v0.4-windows-0.1-mac artifacts/VDH-Snap-Windows.zip artifacts/VDH-Snap-Mac.zip --repo ${{ github.repository }} --clobber
