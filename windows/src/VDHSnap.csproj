@@ -13,8 +13,8 @@
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <AssemblyTitle>VDH Snap</AssemblyTitle>
     <Product>VDH Snap</Product>
-    <Version>0.7.0</Version>
-    <FileVersion>0.7.0.0</FileVersion>
+    <Version>0.8.0</Version>
+    <FileVersion>0.8.0.0</FileVersion>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System" />

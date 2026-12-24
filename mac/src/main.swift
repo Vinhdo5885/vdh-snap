@@ -87,6 +87,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var recordingHotKeyId: Int?
     private var hotKeyMonitor: Any?
     private var statusItem: NSStatusItem?
+    private var statusMenu: NSMenu?
+    private var popover: NSPopover?
     private var overlay: OverlayController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -132,7 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func aboutClicked() {
         let alert = NSAlert()
-        alert.messageText = "VDH Snap 0.7-test (Mac)"
+        alert.messageText = "VDH Snap 0.8-test (Mac)"
         alert.informativeText = "Chụp/quay màn hình, ghi chú, blur, tự mờ OCR, dấu chìm VDH Snap.\nĐược phát triển bởi VINHDH - VNPT HCM"
         alert.runModal()
     }
@@ -160,7 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mainWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: W * scale, height: H * scale),
                               styleMask: [.titled, .closable, .miniaturizable],
                               backing: .buffered, defer: false)
-        mainWindow.title = "VDH Snap — Mac 0.7-test"
+        mainWindow.title = "VDH Snap — Mac 0.8-test"
         mainWindow.isReleasedWhenClosed = false
         let container = NSView(frame: NSRect(x: 0, y: 0, width: W * scale, height: H * scale))
         container.scaleUnitSquare(to: NSSize(width: scale, height: scale))
@@ -308,8 +310,91 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                               action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.target = NSApp
         menu.addItem(quit)
-        item.menu = menu
+        statusMenu = menu
+        if let btn = item.button {
+            btn.target = self
+            btn.action = #selector(statusItemClicked)
+            btn.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        }
         statusItem = item
+        applyTheme()
+    }
+
+    @objc private func statusItemClicked() {
+        if NSApp.currentEvent?.type == .rightMouseUp {
+            statusItem?.menu = statusMenu
+            statusItem?.button?.performClick(nil)
+            statusItem?.menu = nil
+            return
+        }
+        togglePopover()
+    }
+    private func togglePopover() {
+        if let pop = popover, pop.isShown { pop.close(); return }
+        let pop = NSPopover()
+        pop.behavior = .transient
+        let vc = NSViewController()
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 560))
+        var y: CGFloat = 500
+        func addButton(_ title: String, _ action: Selector) {
+            let b = NSButton(title: title, target: self, action: action)
+            b.bezelStyle = .rounded
+            b.alignment = .left
+            b.frame = NSRect(x: 16, y: y, width: 268, height: 38)
+            view.addSubview(b)
+            y -= 46
+        }
+        let title = NSTextField(labelWithString: "VDH Snap")
+        title.font = .boldSystemFont(ofSize: 17)
+        title.frame = NSRect(x: 16, y: 522, width: 268, height: 26)
+        view.addSubview(title)
+        addButton("✂️  Chụp vùng chọn", #selector(captureRegionClicked))
+        addButton("📷  Chụp toàn màn hình", #selector(captureFullClicked))
+        addButton("🪟  Chụp cửa sổ (kéo vùng)", #selector(captureRegionClicked))
+        addButton("⏱️  Chụp hẹn giờ 3 giây", #selector(captureTimerClicked))
+        addButton("🎬  Quay vùng chọn", #selector(recordRegionClicked))
+        addButton("🖍️  Chỉnh ảnh / OCR tự mờ", #selector(openImageClicked))
+        addButton("🎞️  Chỉnh sửa video / blur", #selector(openVideoClicked))
+        addButton("🗂️  Thư viện ảnh/video", #selector(openLibraryClicked))
+        addButton("💧  Dấu chìm / Phím tắt / Thiết lập", #selector(settingsClicked))
+        let theme = NSSegmentedControl(labels: ["Tự động", "Sáng", "Tối"],
+            trackingMode: .selectOne, target: self, action: #selector(themeChanged(_:)))
+        theme.frame = NSRect(x: 16, y: y - 6, width: 268, height: 30)
+        theme.selectedSegment = ["auto", "light", "dark"].firstIndex(
+            of: UserDefaults.standard.string(forKey: "theme") ?? "auto") ?? 0
+        view.addSubview(theme)
+        vc.view = view
+        pop.contentViewController = vc
+        pop.contentSize = NSSize(width: 300, height: 560)
+        popover = pop
+        if let btn = statusItem?.button {
+            pop.show(relativeTo: btn.bounds, of: btn, preferredEdge: .minY)
+        }
+    }
+    @objc private func captureTimerClicked() {
+        popover?.close()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            self?.captureFullClicked()
+        }
+    }
+    @objc private func openLibraryClicked() {
+        popover?.close()
+        let dir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Pictures/VDH Snap")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(dir)
+    }
+    @objc private func themeChanged(_ sender: NSSegmentedControl) {
+        UserDefaults.standard.set(["auto", "light", "dark"][sender.selectedSegment],
+                                  forKey: "theme")
+        applyTheme()
+    }
+    private func applyTheme() {
+        switch UserDefaults.standard.string(forKey: "theme") ?? "auto" {
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        default: NSApp.appearance = nil
+        }
     }
 
     @objc private func settingsClicked() {

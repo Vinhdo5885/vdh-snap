@@ -56,6 +56,9 @@ namespace ChupQuay
         [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
         [DllImport("user32.dll")] public static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint affinity);
         [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vk);
+        [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+        [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
         public const uint MOD_CONTROL = 0x0002, MOD_SHIFT = 0x0004;
         public const int WM_HOTKEY = 0x0312;
     }
@@ -1631,7 +1634,7 @@ namespace ChupQuay
 
         public MainForm()
         {
-            Text = "VDH Snap 0.7-test"; Icon = Program.AppIcon;
+            Text = "VDH Snap 0.8-test"; Icon = Program.AppIcon;
             Width = 460; Height = 820; KeyPreview = true;
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedSingle;
@@ -1683,6 +1686,10 @@ namespace ChupQuay
             menu.Items.Add("Thoát", null, (s, e) => { _tray.Visible = false; Application.Exit(); });
             _tray.ContextMenuStrip = menu;
             _tray.DoubleClick += (s, e) => { Show(); Activate(); };
+            _tray.MouseClick += (s, e) =>
+            {
+                if (e.Button == MouseButtons.Left) TogglePopup();
+            };
 
             var failedKeys = new List<string>();
             RegisterAllHotKeys();
@@ -1723,6 +1730,161 @@ namespace ChupQuay
                 }
             }
             base.WndProc(ref m);
+        }
+
+        private Form _popup;
+        private IntPtr _lastForeground;
+        private string ThemeSetting
+        {
+            get
+            {
+                try
+                {
+                    var f = System.IO.Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                        "VDHSnap", "theme.txt");
+                    return System.IO.File.Exists(f) ? System.IO.File.ReadAllText(f).Trim() : "auto";
+                }
+                catch { return "auto"; }
+            }
+            set
+            {
+                try
+                {
+                    var dir = System.IO.Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VDHSnap");
+                    System.IO.Directory.CreateDirectory(dir);
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "theme.txt"), value);
+                }
+                catch { }
+            }
+        }
+        private bool DarkTheme
+        {
+            get
+            {
+                if (ThemeSetting == "dark") return true;
+                if (ThemeSetting == "light") return false;
+                try
+                {
+                    using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                        @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+                        return key != null && (int)key.GetValue("AppsUseLightTheme", 1) == 0;
+                }
+                catch { return false; }
+            }
+        }
+        private void TogglePopup()
+        {
+            if (_popup != null && _popup.Visible) { _popup.Hide(); return; }
+            _lastForeground = Native.GetForegroundWindow();
+            if (_popup == null) BuildPopup();
+            ApplyPopupTheme();
+            var area = Screen.PrimaryScreen.WorkingArea;
+            _popup.Location = new Point(area.Right - _popup.Width - 12, area.Bottom - _popup.Height - 12);
+            _popup.Show();
+            _popup.Activate();
+        }
+        private void BuildPopup()
+        {
+            _popup = new Form
+            {
+                Width = 300, Height = 620, FormBorderStyle = FormBorderStyle.None,
+                ShowInTaskbar = false, TopMost = true, Opacity = 0.97, KeyPreview = true
+            };
+            _popup.Deactivate += (s, e) => _popup.Hide();
+            _popup.KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) _popup.Hide(); };
+            var layout = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown,
+                Padding = new Padding(14), WrapContents = false, AutoScroll = true
+            };
+            _popup.Controls.Add(layout);
+            layout.Controls.Add(new Label { Text = "VDH Snap", Font = new Font("Segoe UI", 16, FontStyle.Bold), AutoSize = true });
+            layout.Controls.Add(new Label { Text = "Chụp · Quay · Blur · OCR", AutoSize = true, Margin = new Padding(0, 0, 0, 10) });
+            Action<string, Action> add = (text, act) =>
+            {
+                var b = new Button
+                {
+                    Text = text, Width = 256, Height = 40, FlatStyle = FlatStyle.Flat,
+                    TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI", 11),
+                    Margin = new Padding(0, 2, 0, 2)
+                };
+                b.FlatAppearance.BorderSize = 0;
+                b.Click += (s, e) => { _popup.Hide(); act(); };
+                layout.Controls.Add(b);
+            };
+            add("✂️  Chụp vùng chọn", CaptureRegion);
+            add("📷  Chụp toàn màn hình", CaptureFull);
+            add("🪟  Chụp cửa sổ", CaptureWindow);
+            add("⏱️  Chụp hẹn giờ 3 giây", CaptureTimer);
+            add("🎬  Quay vùng chọn", RecordRegion);
+            add("🖍️  Chỉnh ảnh có sẵn", OpenImageEditor);
+            add("🔎  OCR tự mờ thông tin", OpenImageEditor);
+            add("🗂️  Thư viện ảnh/video", OpenLibrary);
+            add("💧  Dấu chìm / Phím tắt / Thiết lập", () => { Show(); Activate(); });
+            var themeRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 10, 0, 0) };
+            foreach (var t in new[] { "auto", "light", "dark" })
+            {
+                string theme = t;
+                var tb = new Button
+                {
+                    Text = theme == "auto" ? "Tự động" : theme == "light" ? "Sáng" : "Tối",
+                    Width = 82, Height = 34, FlatStyle = FlatStyle.Flat
+                };
+                tb.FlatAppearance.BorderSize = 0;
+                tb.Click += (s, e) => { ThemeSetting = theme; ApplyPopupTheme(); };
+                themeRow.Controls.Add(tb);
+            }
+            layout.Controls.Add(themeRow);
+        }
+        private void ApplyPopupTheme()
+        {
+            if (_popup == null) return;
+            bool dark = DarkTheme;
+            _popup.BackColor = dark ? Color.FromArgb(32, 32, 36) : Color.FromArgb(245, 246, 248);
+            foreach (Control c in _popup.Controls)
+                ApplyThemeRecursive(c, dark);
+        }
+        private void ApplyThemeRecursive(Control c, bool dark)
+        {
+            c.ForeColor = dark ? Color.White : Color.FromArgb(30, 30, 30);
+            if (c is Button) c.BackColor = dark ? Color.FromArgb(45, 45, 52) : Color.White;
+            foreach (Control child in c.Controls) ApplyThemeRecursive(child, dark);
+        }
+        private void CaptureWindow()
+        {
+            Native.RECT r;
+            if (_lastForeground == IntPtr.Zero || !Native.GetWindowRect(_lastForeground, out r))
+            {
+                CaptureFull(); return;
+            }
+            var rect = new Rectangle(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
+            rect.Intersect(CaptureHelper.VirtualScreen);
+            if (rect.Width < 10 || rect.Height < 10) { CaptureFull(); return; }
+            Hide(); Thread.Sleep(250);
+            var bmp = CaptureHelper.Capture(rect);
+            new EditorForm(bmp).Show();
+        }
+        private void CaptureTimer()
+        {
+            var timer = new System.Windows.Forms.Timer { Interval = 3000 };
+            timer.Tick += (s, e) => { timer.Stop(); timer.Dispose(); CaptureFull(); };
+            timer.Start();
+            _tray.ShowBalloonTip(2500, "VDH Snap", "Chụp sau 3 giây…", ToolTipIcon.Info);
+        }
+        private void OpenImageEditor()
+        {
+            using (var dlg = new OpenFileDialog { Filter = "Ảnh|*.png;*.jpg;*.jpeg;*.bmp" })
+            {
+                if (dlg.ShowDialog() == DialogResult.OK)
+                    new EditorForm(new Bitmap(dlg.FileName)).Show();
+            }
+        }
+        private void OpenLibrary()
+        {
+            System.IO.Directory.CreateDirectory(Program.OutputFolder);
+            System.Diagnostics.Process.Start("explorer.exe", Program.OutputFolder);
         }
 
         private void CaptureFull()
