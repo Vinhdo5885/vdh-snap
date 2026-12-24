@@ -239,18 +239,19 @@ namespace ChupQuay
             if (_sideBar != null) Controls.Remove(_sideBar);
             _sideBar = new Panel
             {
-                Width = 52, Height = 560, BackColor = Color.FromArgb(245, 246, 248),
+                Width = 700, Height = 48, BackColor = Color.FromArgb(245, 246, 248),
                 BorderStyle = BorderStyle.FixedSingle
             };
-            int sx = _selected.Left - _sideBar.Width - 10;
-            if (sx < 8) sx = Math.Min(Width - _sideBar.Width - 8, _selected.Right + 10);
-            int sy = Math.Max(8, Math.Min(Height - _sideBar.Height - 8, _selected.Top));
+            // Thanh công cụ ở cạnh trên, phía trái vùng chọn
+            int sx = Math.Max(8, _selected.Left);
+            int sy = _selected.Top - _sideBar.Height - 10;
+            if (sy < 8) sy = Math.Min(Height - _sideBar.Height - 8, _selected.Bottom + 10);
             _sideBar.Location = new Point(sx, sy);
             var tip = new ToolTip();
             // tay cầm kéo di chuyển thanh
             var grip = new Label
             {
-                Text = "⠿", Width = 48, Height = 26, Left = 1, Top = 2,
+                Text = "⠿", Width = 24, Height = 44, Left = 1, Top = 1,
                 TextAlign = ContentAlignment.MiddleCenter,
                 Cursor = Cursors.SizeAll, Font = new Font("Segoe UI", 13)
             };
@@ -294,14 +295,14 @@ namespace ChupQuay
                     new KeyValuePair<string,string>("⚙️", "settings|Cài đặt"),
                     new KeyValuePair<string,string>("✕", "cancel|Đóng")
                 };
-            int by = 30;
+            int by = 28;
             foreach (var item in items)
             {
                 var parts = item.Value.Split('|');
                 string act = parts[0];
                 var b = new Button
                 {
-                    Text = item.Key, Width = 44, Height = 34, Left = 3, Top = by,
+                    Text = item.Key, Width = 40, Height = 40, Left = by, Top = 3,
                     FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 12),
                     BackColor = act == "mode" && _videoMode ? Color.LightSkyBlue : Color.Transparent
                 };
@@ -338,9 +339,9 @@ namespace ChupQuay
                     else Finish(act);
                 };
                 _sideBar.Controls.Add(b);
-                by += 35;
+                by += 41;
             }
-            _sideBar.Height = by + 6;
+            _sideBar.Width = by + 6;
             Controls.Add(_sideBar);
             _sideBar.BringToFront();
             Invalidate();
