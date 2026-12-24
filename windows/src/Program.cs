@@ -1802,6 +1802,29 @@ namespace ChupQuay
             _popup.Controls.Add(layout);
             layout.Controls.Add(new Label { Text = "VDH Snap", Font = new Font("Segoe UI", 16, FontStyle.Bold), AutoSize = true });
             layout.Controls.Add(new Label { Text = "Chụp · Quay · Blur · OCR", AutoSize = true, Margin = new Padding(0, 0, 0, 10) });
+            // 3 icon nhỏ góc trên phải: Tự động / Sáng / Tối
+            var themeRow = new FlowLayoutPanel
+            {
+                AutoSize = true, WrapContents = false,
+                FlowDirection = FlowDirection.LeftToRight,
+                Margin = new Padding(120, 0, 0, 0)
+            };
+            var tip = new ToolTip();
+            foreach (var t in new[] { "auto", "light", "dark" })
+            {
+                string theme = t;
+                var tb = new Button
+                {
+                    Text = theme == "auto" ? "◐" : theme == "light" ? "☀" : "🌙",
+                    Width = 34, Height = 30, FlatStyle = FlatStyle.Flat,
+                    Font = new Font("Segoe UI", 12), Margin = new Padding(1)
+                };
+                tb.FlatAppearance.BorderSize = 0;
+                tip.SetToolTip(tb, theme == "auto" ? "Tự động" : theme == "light" ? "Sáng" : "Tối");
+                tb.Click += (s, e) => { ThemeSetting = theme; ApplyPopupTheme(); };
+                themeRow.Controls.Add(tb);
+            }
+            layout.Controls.Add(themeRow);
             Action<string, Action> add = (text, act) =>
             {
                 var b = new Button
@@ -1823,29 +1846,7 @@ namespace ChupQuay
             add("🔎  OCR tự mờ thông tin", OpenImageEditor);
             add("🗂️  Thư viện ảnh/video", OpenLibrary);
             add("💧  Dấu chìm / Phím tắt / Thiết lập", () => { Show(); Activate(); });
-            // 3 icon nhỏ góc phải dưới: Tự động / Sáng / Tối
-            var themeRow = new FlowLayoutPanel
-            {
-                AutoSize = true, WrapContents = false,
-                FlowDirection = FlowDirection.LeftToRight,
-                Margin = new Padding(150, 10, 0, 0)
-            };
-            var tip = new ToolTip();
-            foreach (var t in new[] { "auto", "light", "dark" })
-            {
-                string theme = t;
-                var tb = new Button
-                {
-                    Text = theme == "auto" ? "◐" : theme == "light" ? "☀" : "🌙",
-                    Width = 34, Height = 30, FlatStyle = FlatStyle.Flat,
-                    Font = new Font("Segoe UI", 12), Margin = new Padding(1)
-                };
-                tb.FlatAppearance.BorderSize = 0;
-                tip.SetToolTip(tb, theme == "auto" ? "Tự động" : theme == "light" ? "Sáng" : "Tối");
-                tb.Click += (s, e) => { ThemeSetting = theme; ApplyPopupTheme(); };
-                themeRow.Controls.Add(tb);
-            }
-            layout.Controls.Add(themeRow);
+
         }
         private void ApplyPopupTheme()
         {
