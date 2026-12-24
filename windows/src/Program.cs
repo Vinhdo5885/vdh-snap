@@ -142,6 +142,8 @@ namespace ChupQuay
         private bool _dragging;
         public Rectangle Result { get; private set; }
         public bool HasResult { get; private set; }
+        public string Action { get; private set; }
+        private Panel _toolbar;
 
         public RegionSelectForm(Bitmap frozen, Rectangle bounds)
         {
@@ -213,13 +215,83 @@ namespace ChupQuay
             {
                 Result = new Rectangle(_selected.X + _bounds.X, _selected.Y + _bounds.Y, _selected.Width, _selected.Height);
                 HasResult = true;
-                DialogResult = DialogResult.OK;
-                Close();
+                ShowFloatingToolbar();
             }
         }
         protected override void OnKeyDown(KeyEventArgs e)
         {
             if (e.KeyCode == Keys.Escape) { DialogResult = DialogResult.Cancel; Close(); }
+            if (e.KeyCode == Keys.Enter && HasResult) Finish("edit");
+        }
+        private void Finish(string action)
+        {
+            Action = action;
+            DialogResult = DialogResult.OK;
+            Close();
+        }
+        // Thanh công cụ nổi Mixed + Floating: icon nhỏ, kéo di chuyển
+        private void ShowFloatingToolbar()
+        {
+            if (_toolbar != null) Controls.Remove(_toolbar);
+            _toolbar = new Panel
+            {
+                Width = 356, Height = 48, BackColor = Color.FromArgb(245, 246, 248),
+                BorderStyle = BorderStyle.FixedSingle
+            };
+            int x = Math.Max(8, Math.Min(Width - _toolbar.Width - 8, _selected.Left));
+            int y = _selected.Bottom + 10;
+            if (y + _toolbar.Height > Height) y = Math.Max(8, _selected.Top - _toolbar.Height - 10);
+            _toolbar.Location = new Point(x, y);
+            var tip = new ToolTip();
+            var grip = new Label
+            {
+                Text = "⠿", Width = 24, Height = 46, TextAlign = ContentAlignment.MiddleCenter,
+                Cursor = Cursors.SizeAll, Font = new Font("Segoe UI", 14)
+            };
+            Point dragStart = Point.Empty; bool draggingBar = false;
+            grip.MouseDown += (s, e) => { draggingBar = true; dragStart = e.Location; };
+            grip.MouseMove += (s, e) =>
+            {
+                if (!draggingBar) return;
+                _toolbar.Left += e.X - dragStart.X;
+                _toolbar.Top += e.Y - dragStart.Y;
+            };
+            grip.MouseUp += (s, e) => draggingBar = false;
+            _toolbar.Controls.Add(grip);
+            var items = new[]
+            {
+                new KeyValuePair<string,string>("📋", "copy|Copy ảnh"),
+                new KeyValuePair<string,string>("💾", "save|Lưu PNG"),
+                new KeyValuePair<string,string>("🖍️", "edit|Chỉnh sửa / blur"),
+                new KeyValuePair<string,string>("🔎", "edit|OCR tự mờ thông tin"),
+                new KeyValuePair<string,string>("🎬", "record|Quay vùng này"),
+                new KeyValuePair<string,string>("📌", "pin|Ghim lên trên"),
+                new KeyValuePair<string,string>("⚙️", "settings|Cài đặt"),
+                new KeyValuePair<string,string>("✕", "cancel|Đóng")
+            };
+            int bx = 28;
+            foreach (var item in items)
+            {
+                var parts = item.Value.Split('|');
+                string act = parts[0];
+                var b = new Button
+                {
+                    Text = item.Key, Width = 40, Height = 40, Left = bx, Top = 3,
+                    FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 13)
+                };
+                b.FlatAppearance.BorderSize = 0;
+                tip.SetToolTip(b, parts[1]);
+                b.Click += (s, e) =>
+                {
+                    if (act == "cancel") { DialogResult = DialogResult.Cancel; Close(); }
+                    else Finish(act);
+                };
+                _toolbar.Controls.Add(b);
+                bx += 41;
+            }
+            Controls.Add(_toolbar);
+            _toolbar.BringToFront();
+            Invalidate();
         }
     }
     // ---------- Image editor ----------
@@ -1917,9 +1989,11 @@ namespace ChupQuay
         // chosen, a crop of the frozen screenshot. Cropping the frozen
         // image avoids re-capturing after this window is shown again
         // (which put the VDH Snap window itself into region captures).
+        private string _regionAction;
         private Rectangle? SelectRegion(out Bitmap cropped)
         {
             cropped = null;
+            _regionAction = null;
             if (_busyCapture) return null;
             _busyCapture = true;
             try
@@ -1933,6 +2007,7 @@ namespace ChupQuay
                     var result = form.ShowDialog();
                     if (result == DialogResult.OK && form.HasResult)
                     {
+                        _regionAction = form.Action;
                         var r = form.Result;
                         var cropRect = new Rectangle(r.X - bounds.X, r.Y - bounds.Y, r.Width, r.Height);
                         cropped = frozen.Clone(cropRect, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
@@ -1959,6 +2034,7 @@ namespace ChupQuay
             Bitmap cropped;
             var region = SelectRegion(out cropped);
             if (region == null || cropped == null) return;
+            if (_regionAction != null) { HandleRegionAction(region.Value, cropped); return; }
             using (var dlg = new Form
             {
                 Text = "VDH Snap", Width = 360, Height = 150,
@@ -1984,7 +2060,50 @@ namespace ChupQuay
             Bitmap cropped;
             var region = SelectRegion(out cropped);
             if (region == null || cropped == null) return;
-            new EditorForm(cropped).Show();
+            HandleRegionAction(region.Value, cropped);
+        }
+        private void HandleRegionAction(Rectangle region, Bitmap cropped)
+        {
+            switch (_regionAction)
+            {
+                case "copy":
+                    Clipboard.SetImage(cropped);
+                    cropped.Dispose();
+                    _tray.ShowBalloonTip(2000, "VDH Snap", "Đã copy ảnh", ToolTipIcon.Info);
+                    break;
+                case "save":
+                    System.IO.Directory.CreateDirectory(Program.OutputFolder);
+                    cropped.Save(Program.TimestampName(".png"),
+                        System.Drawing.Imaging.ImageFormat.Png);
+                    cropped.Dispose();
+                    _tray.ShowBalloonTip(2000, "VDH Snap", "Đã lưu PNG vào thư viện", ToolTipIcon.Info);
+                    break;
+                case "record":
+                    cropped.Dispose();
+                    StartRecord(region);
+                    break;
+                case "pin":
+                    var pin = new Form
+                    {
+                        Text = "VDH Snap — Ghim", TopMost = true,
+                        Width = Math.Min(900, cropped.Width + 16),
+                        Height = Math.Min(700, cropped.Height + 40)
+                    };
+                    pin.Controls.Add(new PictureBox
+                    {
+                        Dock = DockStyle.Fill, Image = cropped,
+                        SizeMode = PictureBoxSizeMode.Zoom
+                    });
+                    pin.Show();
+                    break;
+                case "settings":
+                    cropped.Dispose();
+                    Show(); Activate();
+                    break;
+                default:
+                    new EditorForm(cropped).Show();
+                    break;
+            }
         }
 
         private void RecordRegion()
