@@ -143,7 +143,9 @@ namespace ChupQuay
         public Rectangle Result { get; private set; }
         public bool HasResult { get; private set; }
         public string Action { get; private set; }
+        public string InitialTool { get; private set; }
         private Panel _toolbar;
+        private Panel _sideBar;
 
         public RegionSelectForm(Bitmap frozen, Rectangle bounds)
         {
@@ -233,6 +235,7 @@ namespace ChupQuay
         private void ShowFloatingToolbar()
         {
             if (_toolbar != null) Controls.Remove(_toolbar);
+            if (_sideBar != null) Controls.Remove(_sideBar);
             _toolbar = new Panel
             {
                 Width = 356, Height = 48, BackColor = Color.FromArgb(245, 246, 248),
@@ -291,6 +294,66 @@ namespace ChupQuay
             }
             Controls.Add(_toolbar);
             _toolbar.BringToFront();
+            // Thanh phải dọc kiểu Sleekshot: mũi tên/khung/chữ/màu/số bước/hoàn tác
+            _sideBar = new Panel
+            {
+                Width = 48, Height = 300, BackColor = Color.FromArgb(245, 246, 248),
+                BorderStyle = BorderStyle.FixedSingle
+            };
+            int sx = _selected.Right + 10;
+            if (sx + _sideBar.Width > Width) sx = Math.Max(8, _selected.Left - _sideBar.Width - 10);
+            int sy = Math.Max(8, Math.Min(Height - _sideBar.Height - 8, _selected.Top));
+            _sideBar.Location = new Point(sx, sy);
+            var sideItems = new[]
+            {
+                new KeyValuePair<string,string>("↗️", "Arrow|Mũi tên"),
+                new KeyValuePair<string,string>("▭", "Rect|Khung"),
+                new KeyValuePair<string,string>("🔤", "Text|Chữ"),
+                new KeyValuePair<string,string>("🎨", "color|Màu"),
+                new KeyValuePair<string,string>("①", "Step|Số bước 1-2-3"),
+                new KeyValuePair<string,string>("🖍️", "Highlight|Highlight"),
+                new KeyValuePair<string,string>("🌫️", "Blur|Blur che"),
+                new KeyValuePair<string,string>("↩️", "undo|Hoàn tác / chọn lại vùng")
+            };
+            int by = 4;
+            foreach (var item in sideItems)
+            {
+                var parts = item.Value.Split('|');
+                string tool = parts[0];
+                var b = new Button
+                {
+                    Text = item.Key, Width = 40, Height = 34, Left = 3, Top = by,
+                    FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 12)
+                };
+                b.FlatAppearance.BorderSize = 0;
+                tip.SetToolTip(b, parts[1]);
+                b.Click += (s2, e2) =>
+                {
+                    if (tool == "undo")
+                    {
+                        _selected = Rectangle.Empty;
+                        HasResult = false;
+                        Controls.Remove(_toolbar); _toolbar = null;
+                        Controls.Remove(_sideBar); _sideBar = null;
+                        Invalidate();
+                    }
+                    else if (tool == "color")
+                    {
+                        using (var dlg = new ColorDialog())
+                            if (dlg.ShowDialog() == DialogResult.OK) InitialTool = "color:" + dlg.Color.ToArgb();
+                        Finish("edit");
+                    }
+                    else
+                    {
+                        InitialTool = tool;
+                        Finish("edit");
+                    }
+                };
+                _sideBar.Controls.Add(b);
+                by += 36;
+            }
+            Controls.Add(_sideBar);
+            _sideBar.BringToFront();
             Invalidate();
         }
     }
@@ -317,7 +380,8 @@ namespace ChupQuay
         private bool _scanning;
         internal List<SensitiveRegion> Proposals { get { return _proposals; } }
 
-        public EditorForm(Bitmap image)
+        public EditorForm(Bitmap image) : this(image, null) { }
+        public EditorForm(Bitmap image, string initialTool)
         {
             _image = image;
             Text = "Chỉnh ảnh — VDH Snap"; Icon = Program.AppIcon;
@@ -403,7 +467,22 @@ namespace ChupQuay
             Controls.Add(_proposalPanel);
             Controls.Add(bar);
             Controls.Add(bar2);
-            SelectTool(Tool.Arrow);
+            Tool startTool = Tool.Arrow;
+            if (!string.IsNullOrEmpty(initialTool))
+            {
+                if (initialTool.StartsWith("color:"))
+                {
+                    int argb;
+                    if (int.TryParse(initialTool.Substring(6), out argb))
+                        _color = Color.FromArgb(argb);
+                }
+                else
+                {
+                    Tool parsed;
+                    if (Enum.TryParse(initialTool, out parsed)) startTool = parsed;
+                }
+            }
+            SelectTool(startTool);
             Shown += async (s, e) => { _canvas.Fit(); await ScanSensitive(true); };
         }
 
@@ -1990,6 +2069,7 @@ namespace ChupQuay
         // image avoids re-capturing after this window is shown again
         // (which put the VDH Snap window itself into region captures).
         private string _regionAction;
+        private string _regionTool;
         private Rectangle? SelectRegion(out Bitmap cropped)
         {
             cropped = null;
@@ -2008,6 +2088,7 @@ namespace ChupQuay
                     if (result == DialogResult.OK && form.HasResult)
                     {
                         _regionAction = form.Action;
+                        _regionTool = form.InitialTool;
                         var r = form.Result;
                         var cropRect = new Rectangle(r.X - bounds.X, r.Y - bounds.Y, r.Width, r.Height);
                         cropped = frozen.Clone(cropRect, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
@@ -2101,7 +2182,7 @@ namespace ChupQuay
                     Show(); Activate();
                     break;
                 default:
-                    new EditorForm(cropped).Show();
+                    new EditorForm(cropped, _regionTool).Show();
                     break;
             }
         }
