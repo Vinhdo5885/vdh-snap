@@ -232,26 +232,76 @@ namespace ChupQuay
             Close();
         }
         private bool _videoMode;
+        internal static string ToolbarPosition
+        {
+            get
+            {
+                try
+                {
+                    var f = System.IO.Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                        "VDHSnap", "toolbar.txt");
+                    var v = System.IO.File.Exists(f) ? System.IO.File.ReadAllText(f).Trim() : "top";
+                    return v == "bottom" || v == "left" || v == "right" ? v : "top";
+                }
+                catch { return "top"; }
+            }
+            set
+            {
+                try
+                {
+                    var dir = System.IO.Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VDHSnap");
+                    System.IO.Directory.CreateDirectory(dir);
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "toolbar.txt"), value);
+                }
+                catch { }
+            }
+        }
         // Chỉ thanh công cụ bên trái. Mặc định ảnh; icon video chuyển công cụ video, bấm lại về ảnh.
         private void ShowFloatingToolbar()
         {
             if (_toolbar != null) { Controls.Remove(_toolbar); _toolbar = null; }
             if (_sideBar != null) Controls.Remove(_sideBar);
+            string pos = ToolbarPosition;
+            bool vertical = pos == "left" || pos == "right";
             _sideBar = new Panel
             {
-                Width = 700, Height = 48, BackColor = Color.FromArgb(245, 246, 248),
+                Width = vertical ? 52 : 700, Height = vertical ? 560 : 48,
+                BackColor = Color.FromArgb(245, 246, 248),
                 BorderStyle = BorderStyle.FixedSingle
             };
-            // Thanh công cụ ở cạnh trên, phía trái vùng chọn
-            int sx = Math.Max(8, _selected.Left);
-            int sy = _selected.Top - _sideBar.Height - 10;
-            if (sy < 8) sy = Math.Min(Height - _sideBar.Height - 8, _selected.Bottom + 10);
+            int sx, sy;
+            if (pos == "bottom")
+            {
+                sx = Math.Max(8, _selected.Left);
+                sy = _selected.Bottom + 10;
+                if (sy + _sideBar.Height > Height) sy = Math.Max(8, _selected.Top - _sideBar.Height - 10);
+            }
+            else if (pos == "left")
+            {
+                sx = _selected.Left - _sideBar.Width - 10;
+                if (sx < 8) sx = Math.Min(Width - _sideBar.Width - 8, _selected.Right + 10);
+                sy = Math.Max(8, Math.Min(Height - _sideBar.Height - 8, _selected.Top));
+            }
+            else if (pos == "right")
+            {
+                sx = _selected.Right + 10;
+                if (sx + _sideBar.Width > Width) sx = Math.Max(8, _selected.Left - _sideBar.Width - 10);
+                sy = Math.Max(8, Math.Min(Height - _sideBar.Height - 8, _selected.Top));
+            }
+            else
+            {
+                sx = Math.Max(8, _selected.Left);
+                sy = _selected.Top - _sideBar.Height - 10;
+                if (sy < 8) sy = Math.Min(Height - _sideBar.Height - 8, _selected.Bottom + 10);
+            }
             _sideBar.Location = new Point(sx, sy);
             var tip = new ToolTip();
             // tay cầm kéo di chuyển thanh
             var grip = new Label
             {
-                Text = "⠿", Width = 24, Height = 44, Left = 1, Top = 1,
+                Text = "⠿", Width = vertical ? 48 : 24, Height = vertical ? 26 : 44, Left = 1, Top = 1,
                 TextAlign = ContentAlignment.MiddleCenter,
                 Cursor = Cursors.SizeAll, Font = new Font("Segoe UI", 13)
             };
@@ -263,7 +313,22 @@ namespace ChupQuay
                 _sideBar.Left += e2.X - dragStart.X;
                 _sideBar.Top += e2.Y - dragStart.Y;
             };
-            grip.MouseUp += (s2, e2) => draggingBar = false;
+            grip.MouseUp += (s2, e2) =>
+            {
+                draggingBar = false;
+                // Kéo thanh tới cạnh nào thì nhớ vị trí cạnh đó
+                var center = new Point(_sideBar.Left + _sideBar.Width / 2,
+                                       _sideBar.Top + _sideBar.Height / 2);
+                int dTop = Math.Abs(center.Y - _selected.Top);
+                int dBottom = Math.Abs(center.Y - _selected.Bottom);
+                int dLeft = Math.Abs(center.X - _selected.Left);
+                int dRight = Math.Abs(center.X - _selected.Right);
+                int min = Math.Min(Math.Min(dTop, dBottom), Math.Min(dLeft, dRight));
+                ToolbarPosition = min == dTop ? "top" : min == dBottom ? "bottom"
+                    : min == dLeft ? "left" : "right";
+                ShowFloatingToolbar();
+            };
+            tip.SetToolTip(grip, "Kéo để đổi vị trí thanh công cụ (trên/dưới/trái/phải)");
             _sideBar.Controls.Add(grip);
 
             var items = _videoMode
@@ -295,14 +360,15 @@ namespace ChupQuay
                     new KeyValuePair<string,string>("⚙️", "settings|Cài đặt"),
                     new KeyValuePair<string,string>("✕", "cancel|Đóng")
                 };
-            int by = 28;
+            int by = vertical ? 30 : 28;
             foreach (var item in items)
             {
                 var parts = item.Value.Split('|');
                 string act = parts[0];
                 var b = new Button
                 {
-                    Text = item.Key, Width = 40, Height = 40, Left = by, Top = 3,
+                    Text = item.Key, Width = vertical ? 44 : 40, Height = vertical ? 34 : 40,
+                    Left = vertical ? 3 : by, Top = vertical ? by : 3,
                     FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 12),
                     BackColor = act == "mode" && _videoMode ? Color.LightSkyBlue : Color.Transparent
                 };
@@ -339,9 +405,9 @@ namespace ChupQuay
                     else Finish(act);
                 };
                 _sideBar.Controls.Add(b);
-                by += 41;
+                by += vertical ? 35 : 41;
             }
-            _sideBar.Width = by + 6;
+            if (vertical) _sideBar.Height = by + 6; else _sideBar.Width = by + 6;
             Controls.Add(_sideBar);
             _sideBar.BringToFront();
             Invalidate();
