@@ -231,127 +231,116 @@ namespace ChupQuay
             DialogResult = DialogResult.OK;
             Close();
         }
-        // Thanh công cụ nổi Mixed + Floating: icon nhỏ, kéo di chuyển
+        private bool _videoMode;
+        // Chỉ thanh công cụ bên trái. Mặc định ảnh; icon video chuyển công cụ video, bấm lại về ảnh.
         private void ShowFloatingToolbar()
         {
-            if (_toolbar != null) Controls.Remove(_toolbar);
+            if (_toolbar != null) { Controls.Remove(_toolbar); _toolbar = null; }
             if (_sideBar != null) Controls.Remove(_sideBar);
-            _toolbar = new Panel
+            _sideBar = new Panel
             {
-                Width = 356, Height = 48, BackColor = Color.FromArgb(245, 246, 248),
+                Width = 52, Height = 560, BackColor = Color.FromArgb(245, 246, 248),
                 BorderStyle = BorderStyle.FixedSingle
             };
-            int x = Math.Max(8, Math.Min(Width - _toolbar.Width - 8, _selected.Left));
-            int y = _selected.Bottom + 10;
-            if (y + _toolbar.Height > Height) y = Math.Max(8, _selected.Top - _toolbar.Height - 10);
-            _toolbar.Location = new Point(x, y);
+            int sx = _selected.Left - _sideBar.Width - 10;
+            if (sx < 8) sx = Math.Min(Width - _sideBar.Width - 8, _selected.Right + 10);
+            int sy = Math.Max(8, Math.Min(Height - _sideBar.Height - 8, _selected.Top));
+            _sideBar.Location = new Point(sx, sy);
             var tip = new ToolTip();
+            // tay cầm kéo di chuyển thanh
             var grip = new Label
             {
-                Text = "⠿", Width = 24, Height = 46, TextAlign = ContentAlignment.MiddleCenter,
-                Cursor = Cursors.SizeAll, Font = new Font("Segoe UI", 14)
+                Text = "⠿", Width = 48, Height = 26, Left = 1, Top = 2,
+                TextAlign = ContentAlignment.MiddleCenter,
+                Cursor = Cursors.SizeAll, Font = new Font("Segoe UI", 13)
             };
             Point dragStart = Point.Empty; bool draggingBar = false;
-            grip.MouseDown += (s, e) => { draggingBar = true; dragStart = e.Location; };
-            grip.MouseMove += (s, e) =>
+            grip.MouseDown += (s2, e2) => { draggingBar = true; dragStart = e2.Location; };
+            grip.MouseMove += (s2, e2) =>
             {
                 if (!draggingBar) return;
-                _toolbar.Left += e.X - dragStart.X;
-                _toolbar.Top += e.Y - dragStart.Y;
+                _sideBar.Left += e2.X - dragStart.X;
+                _sideBar.Top += e2.Y - dragStart.Y;
             };
-            grip.MouseUp += (s, e) => draggingBar = false;
-            _toolbar.Controls.Add(grip);
-            var items = new[]
-            {
-                new KeyValuePair<string,string>("📋", "copy|Copy ảnh"),
-                new KeyValuePair<string,string>("💾", "save|Lưu PNG"),
-                new KeyValuePair<string,string>("🖍️", "edit|Chỉnh sửa / blur"),
-                new KeyValuePair<string,string>("🔎", "edit|OCR tự mờ thông tin"),
-                new KeyValuePair<string,string>("🎬", "record|Quay vùng này"),
-                new KeyValuePair<string,string>("📌", "pin|Ghim lên trên"),
-                new KeyValuePair<string,string>("⚙️", "settings|Cài đặt"),
-                new KeyValuePair<string,string>("✕", "cancel|Đóng")
-            };
-            int bx = 28;
+            grip.MouseUp += (s2, e2) => draggingBar = false;
+            _sideBar.Controls.Add(grip);
+
+            var items = _videoMode
+                ? new[]
+                {
+                    new KeyValuePair<string,string>("📷", "mode|Về công cụ ảnh"),
+                    new KeyValuePair<string,string>("🎬", "record|Quay vùng này"),
+                    new KeyValuePair<string,string>("🔍", "recordzoom|Quay + zoom theo chuột"),
+                    new KeyValuePair<string,string>("🖍️", "recordhl|Quay + highlight con trỏ"),
+                    new KeyValuePair<string,string>("🎞️", "editvideo|Chỉnh sửa video / blur"),
+                    new KeyValuePair<string,string>("⚙️", "settings|Cài đặt"),
+                    new KeyValuePair<string,string>("✕", "cancel|Đóng")
+                }
+                : new[]
+                {
+                    new KeyValuePair<string,string>("🎬", "mode|Công cụ video"),
+                    new KeyValuePair<string,string>("↗️", "Arrow|Mũi tên"),
+                    new KeyValuePair<string,string>("▭", "Rect|Khung"),
+                    new KeyValuePair<string,string>("🔤", "Text|Chữ"),
+                    new KeyValuePair<string,string>("🎨", "color|Màu"),
+                    new KeyValuePair<string,string>("①", "Step|Số bước 1-2-3"),
+                    new KeyValuePair<string,string>("🖍️", "Highlight|Highlight"),
+                    new KeyValuePair<string,string>("🌫️", "Blur|Blur che"),
+                    new KeyValuePair<string,string>("📋", "copy|Copy ảnh"),
+                    new KeyValuePair<string,string>("💾", "save|Lưu PNG"),
+                    new KeyValuePair<string,string>("🔎", "edit|OCR tự mờ thông tin"),
+                    new KeyValuePair<string,string>("📌", "pin|Ghim lên trên"),
+                    new KeyValuePair<string,string>("↩️", "undo|Hoàn tác / chọn lại vùng"),
+                    new KeyValuePair<string,string>("⚙️", "settings|Cài đặt"),
+                    new KeyValuePair<string,string>("✕", "cancel|Đóng")
+                };
+            int by = 30;
             foreach (var item in items)
             {
                 var parts = item.Value.Split('|');
                 string act = parts[0];
                 var b = new Button
                 {
-                    Text = item.Key, Width = 40, Height = 40, Left = bx, Top = 3,
-                    FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 13)
-                };
-                b.FlatAppearance.BorderSize = 0;
-                tip.SetToolTip(b, parts[1]);
-                b.Click += (s, e) =>
-                {
-                    if (act == "cancel") { DialogResult = DialogResult.Cancel; Close(); }
-                    else Finish(act);
-                };
-                _toolbar.Controls.Add(b);
-                bx += 41;
-            }
-            Controls.Add(_toolbar);
-            _toolbar.BringToFront();
-            // Thanh phải dọc kiểu Sleekshot: mũi tên/khung/chữ/màu/số bước/hoàn tác
-            _sideBar = new Panel
-            {
-                Width = 48, Height = 300, BackColor = Color.FromArgb(245, 246, 248),
-                BorderStyle = BorderStyle.FixedSingle
-            };
-            int sx = _selected.Right + 10;
-            if (sx + _sideBar.Width > Width) sx = Math.Max(8, _selected.Left - _sideBar.Width - 10);
-            int sy = Math.Max(8, Math.Min(Height - _sideBar.Height - 8, _selected.Top));
-            _sideBar.Location = new Point(sx, sy);
-            var sideItems = new[]
-            {
-                new KeyValuePair<string,string>("↗️", "Arrow|Mũi tên"),
-                new KeyValuePair<string,string>("▭", "Rect|Khung"),
-                new KeyValuePair<string,string>("🔤", "Text|Chữ"),
-                new KeyValuePair<string,string>("🎨", "color|Màu"),
-                new KeyValuePair<string,string>("①", "Step|Số bước 1-2-3"),
-                new KeyValuePair<string,string>("🖍️", "Highlight|Highlight"),
-                new KeyValuePair<string,string>("🌫️", "Blur|Blur che"),
-                new KeyValuePair<string,string>("↩️", "undo|Hoàn tác / chọn lại vùng")
-            };
-            int by = 4;
-            foreach (var item in sideItems)
-            {
-                var parts = item.Value.Split('|');
-                string tool = parts[0];
-                var b = new Button
-                {
-                    Text = item.Key, Width = 40, Height = 34, Left = 3, Top = by,
-                    FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 12)
+                    Text = item.Key, Width = 44, Height = 34, Left = 3, Top = by,
+                    FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 12),
+                    BackColor = act == "mode" && _videoMode ? Color.LightSkyBlue : Color.Transparent
                 };
                 b.FlatAppearance.BorderSize = 0;
                 tip.SetToolTip(b, parts[1]);
                 b.Click += (s2, e2) =>
                 {
-                    if (tool == "undo")
+                    if (act == "mode")
+                    {
+                        _videoMode = !_videoMode;
+                        ShowFloatingToolbar();
+                    }
+                    else if (act == "cancel") { DialogResult = DialogResult.Cancel; Close(); }
+                    else if (act == "undo")
                     {
                         _selected = Rectangle.Empty;
                         HasResult = false;
-                        Controls.Remove(_toolbar); _toolbar = null;
                         Controls.Remove(_sideBar); _sideBar = null;
                         Invalidate();
                     }
-                    else if (tool == "color")
+                    else if (act == "color")
                     {
                         using (var dlg = new ColorDialog())
-                            if (dlg.ShowDialog() == DialogResult.OK) InitialTool = "color:" + dlg.Color.ToArgb();
+                            if (dlg.ShowDialog() == DialogResult.OK)
+                                InitialTool = "color:" + dlg.Color.ToArgb();
                         Finish("edit");
                     }
-                    else
+                    else if (act == "Arrow" || act == "Rect" || act == "Text" ||
+                             act == "Step" || act == "Highlight" || act == "Blur")
                     {
-                        InitialTool = tool;
+                        InitialTool = act;
                         Finish("edit");
                     }
+                    else Finish(act);
                 };
                 _sideBar.Controls.Add(b);
-                by += 36;
+                by += 35;
             }
+            _sideBar.Height = by + 6;
             Controls.Add(_sideBar);
             _sideBar.BringToFront();
             Invalidate();
@@ -2042,6 +2031,14 @@ namespace ChupQuay
                     new EditorForm(new Bitmap(dlg.FileName)).Show();
             }
         }
+        private void OpenVideoEditor()
+        {
+            using (var dlg = new OpenFileDialog { Filter = "Video MP4|*.mp4" })
+            {
+                if (dlg.ShowDialog() == DialogResult.OK)
+                    System.Diagnostics.Process.Start(dlg.FileName);
+            }
+        }
         private void OpenLibrary()
         {
             System.IO.Directory.CreateDirectory(Program.OutputFolder);
@@ -2160,8 +2157,16 @@ namespace ChupQuay
                     _tray.ShowBalloonTip(2000, "VDH Snap", "Đã lưu PNG vào thư viện", ToolTipIcon.Info);
                     break;
                 case "record":
+                case "recordzoom":
+                case "recordhl":
                     cropped.Dispose();
+                    if (_regionAction == "recordzoom") _zoomCheck.Checked = true;
+                    if (_regionAction == "recordhl") _highlightCheck.Checked = true;
                     StartRecord(region);
+                    break;
+                case "editvideo":
+                    cropped.Dispose();
+                    OpenVideoEditor();
                     break;
                 case "pin":
                     var pin = new Form
