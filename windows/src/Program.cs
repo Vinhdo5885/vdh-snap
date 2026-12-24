@@ -1823,16 +1823,25 @@ namespace ChupQuay
             add("🔎  OCR tự mờ thông tin", OpenImageEditor);
             add("🗂️  Thư viện ảnh/video", OpenLibrary);
             add("💧  Dấu chìm / Phím tắt / Thiết lập", () => { Show(); Activate(); });
-            var themeRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 10, 0, 0) };
+            // 3 icon nhỏ góc phải dưới: Tự động / Sáng / Tối
+            var themeRow = new FlowLayoutPanel
+            {
+                AutoSize = true, WrapContents = false,
+                FlowDirection = FlowDirection.LeftToRight,
+                Margin = new Padding(150, 10, 0, 0)
+            };
+            var tip = new ToolTip();
             foreach (var t in new[] { "auto", "light", "dark" })
             {
                 string theme = t;
                 var tb = new Button
                 {
-                    Text = theme == "auto" ? "Tự động" : theme == "light" ? "Sáng" : "Tối",
-                    Width = 82, Height = 34, FlatStyle = FlatStyle.Flat
+                    Text = theme == "auto" ? "◐" : theme == "light" ? "☀" : "🌙",
+                    Width = 34, Height = 30, FlatStyle = FlatStyle.Flat,
+                    Font = new Font("Segoe UI", 12), Margin = new Padding(1)
                 };
                 tb.FlatAppearance.BorderSize = 0;
+                tip.SetToolTip(tb, theme == "auto" ? "Tự động" : theme == "light" ? "Sáng" : "Tối");
                 tb.Click += (s, e) => { ThemeSetting = theme; ApplyPopupTheme(); };
                 themeRow.Controls.Add(tb);
             }
